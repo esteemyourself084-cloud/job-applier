@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.egg-info/
+# personal workspace data — never commit
+jobs.db
+out/
+.browser-profile/
+/cv.master.json
+/answers.json
+/config.toml
+urls.txt
+.env

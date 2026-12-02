@@ -1,0 +1,60 @@
+# Job Applier configuration. API keys go in environment variables, not here:
+#   ANTHROPIC_API_KEY   (required - tailoring/matching)   https://console.anthropic.com
+#   ADZUNA_APP_ID / ADZUNA_APP_KEY  (optional, free)      https://developer.adzuna.com
+#   REED_API_KEY        (optional, free)                   https://www.reed.co.uk/developers/jobseeker
+
+[search]
+queries = ["devops engineer", "junior devops", "cloud engineer", "platform engineer", "site reliability engineer"]
+location = "Peterborough"
+distance_miles = 30
+max_age_days = 14
+exclude_title_keywords = ["principal", "head of", "director", "lead"]
+# For company boards (Greenhouse/Lever) which list every role worldwide:
+allowed_locations = ["Peterborough", "Cambridge", "London", "Remote", "United Kingdom", "UK"]
+
+[preferences]
+target_roles = ["DevOps Engineer", "Cloud Engineer", "Platform Engineer"]
+min_salary = 0
+deal_breakers = ["requires active SC/DV clearance", "fully on-site more than 60 miles away"]
+notes = "Open to hybrid or remote. Entry to mid level."
+
+[sources.adzuna]
+enabled = true
+country = "gb"
+
+[sources.reed]
+enabled = true
+
+[sources.greenhouse]
+boards = []        # e.g. ["monzo", "deliveroo"] from boards.greenhouse.io/<board>
+
+[sources.lever]
+companies = []     # e.g. ["acme"] from jobs.lever.co/<company>
+
+[matching]
+min_score = 65     # jobs below this are skipped automatically
+
+[tailoring]
+max_bullets_per_role = 5
+max_projects = 3
+cover_letter = true
+
+[apply]
+mode = "assist"    # "assist": tool fills the form, YOU press submit. "auto": may submit on hosts below.
+daily_cap = 10
+delay_seconds = [30, 90]
+auto_submit_hosts = ["boards.greenhouse.io", "job-boards.greenhouse.io", "jobs.lever.co",
+                     "jobs.ashbyhq.com", "apply.workable.com"]
+allow_generated_answers_in_auto = false
+eeo_policy = "decline"   # choose "Prefer not to say" on optional diversity questions
+
+[browser]
+headless = false
+profile_dir = ".browser-profile"   # log in to LinkedIn/Indeed here once: `jobapplier login`
+channel = "chrome"                 # use installed Google Chrome; "" = Playwright Chromium
+executable_path = ""
+no_sandbox = false
+
+[llm]
+model = "claude-sonnet-5-5"
+max_tokens = 4096

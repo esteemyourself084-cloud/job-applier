@@ -1,0 +1,51 @@
+{
+  "_readme": "Your MASTER CV: put EVERYTHING true here (all roles, all bullets, all skills). Tailored CVs are selected and reworded from this file only. Anything not here can never appear in a tailored CV. Replace every example value.",
+  "basics": {
+    "name": "Your Name",
+    "headline": "DevOps Engineer",
+    "email": "you@example.com",
+    "phone": "+44 7700 900000",
+    "location": "Peterborough, UK",
+    "city": "Peterborough",
+    "postcode": "PE1 1AA",
+    "country": "United Kingdom",
+    "links": [
+      {"label": "LinkedIn", "url": "https://www.linkedin.com/in/your-profile"},
+      {"label": "GitHub", "url": "https://github.com/your-user"},
+      {"label": "Website", "url": "https://example.com"}
+    ]
+  },
+  "summary": "Example: DevOps engineer with hands-on experience automating Linux infrastructure with Bash and Python, building CI/CD pipelines and running containerised services.",
+  "experience": [
+    {
+      "id": "exp1",
+      "company": "Example Ltd",
+      "title": "IT Support Engineer",
+      "location": "Peterborough",
+      "start": "Jan 2023",
+      "end": "",
+      "bullets": [
+        "Example: Wrote Bash scripts to automate user onboarding, cutting setup time from 2 hours to 15 minutes",
+        "Example: Managed 40 Linux and Windows servers, patching and monitoring with Nagios",
+        "Example: Built a GitHub Actions pipeline to test and deploy internal tools"
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "id": "proj1",
+      "name": "Example: Mini shell in C",
+      "tech": ["C", "Linux"],
+      "bullets": ["Example: Implemented a POSIX-style shell with pipes, redirection and job control"]
+    }
+  ],
+  "education": [
+    {"institution": "Example College", "degree": "Example: DevOps Bootcamp", "start": "2025", "end": "2026", "notes": ""}
+  ],
+  "certifications": ["Example: AWS Certified Cloud Practitioner (2025)"],
+  "skills": {
+    "Cloud & Infrastructure": ["AWS", "Linux", "Docker", "Terraform"],
+    "CI/CD & Tooling": ["GitHub Actions", "Git", "Nagios"],
+    "Languages": ["Bash", "Python", "C"]
+  }
+}

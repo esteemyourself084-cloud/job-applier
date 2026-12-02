@@ -1,0 +1,19 @@
+{
+  "_readme": "Standard answers for application forms. The tool NEVER guesses these: if a form asks something that isn't here, it asks you. Delete any line you'd rather answer case by case.",
+  "right_to_work": "Yes",
+  "requires_sponsorship": "No",
+  "notice_period": "1 month",
+  "salary_expectation": "",
+  "willing_to_relocate": "No",
+  "over_18": "Yes",
+  "driving_licence": "",
+  "start_date": "",
+  "years_experience": "",
+  "security_clearance": "",
+  "how_heard": "Job board",
+  "privacy_consent": true,
+  "criminal_convictions": "",
+  "extra_facts": [
+    "Optional: true facts that aren't on your CV but can be used in answers, e.g. 'Comfortable working on-call rotas'"
+  ]
+}
