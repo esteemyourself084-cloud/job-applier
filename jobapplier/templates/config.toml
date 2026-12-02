@@ -40,12 +40,17 @@ max_projects = 3
 cover_letter = true
 
 [apply]
-mode = "assist"    # "assist": tool fills the form, YOU press submit. "auto": may submit on hosts below.
+# "auto":   approves good matches and submits applications with no review (`jobapplier autopilot`)
+# "assist": fills the form and waits for YOU to press submit
+mode = "auto"
+auto_approve_min_score = 70   # only jobs scoring at least this are applied to automatically
 daily_cap = 10
 delay_seconds = [30, 90]
-auto_submit_hosts = ["boards.greenhouse.io", "job-boards.greenhouse.io", "jobs.lever.co",
-                     "jobs.ashbyhq.com", "apply.workable.com"]
-allow_generated_answers_in_auto = false
+# "*" = submit on any site, including LinkedIn Easy Apply and Indeed Apply.
+# LinkedIn and Indeed ban automated applying in their terms and can restrict your account.
+# For lower risk, list only ATS hosts, e.g. ["boards.greenhouse.io", "jobs.lever.co", "jobs.ashbyhq.com"]
+auto_submit_hosts = ["*"]
+allow_generated_answers_in_auto = true   # submit AI-written answers to open questions without review
 eeo_policy = "decline"   # choose "Prefer not to say" on optional diversity questions
 
 [browser]

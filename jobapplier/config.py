@@ -32,6 +32,7 @@ DEFAULTS = {
     "tailoring": {"max_bullets_per_role": 5, "max_projects": 3, "cover_letter": True},
     "apply": {
         "mode": "assist",          # assist = you press submit; auto = may submit on allowed hosts
+        "auto_approve_min_score": 0,   # 0 = use matching.min_score
         "daily_cap": 10,
         "delay_seconds": [30, 90],
         "auto_submit_hosts": ["boards.greenhouse.io", "job-boards.greenhouse.io",

@@ -56,7 +56,43 @@ Then fill in three files:
 
 Run `jobapplier login` once to sign in to LinkedIn and Indeed in the tool's browser profile.
 
-## Daily use
+## Autopilot (no review)
+
+```bash
+jobapplier autopilot --headless
+```
+
+This finds new jobs, adds any links you put in `urls.txt`, scores them, writes a CV and
+cover letter for every job scoring at least `auto_approve_min_score`, and **submits the
+applications with no review**. That includes LinkedIn Easy Apply and Indeed Apply, because
+`auto_submit_hosts = ["*"]`. Each run adds to `out/<date>/autopilot_report.md`, which
+lists what was submitted and what it couldn't finish.
+
+To run it every morning on your own computer:
+
+* **macOS/Linux** (`crontab -e`):
+  `0 8 * * 1-5 cd ~/jobsearch && /path/to/.venv/bin/jobapplier autopilot --headless --clear-urls`
+* **Windows** Task Scheduler: Program `C:\path\to\.venv\Scripts\jobapplier.exe`,
+  Arguments `autopilot --headless --clear-urls`, Start in `C:\Users\you\jobsearch`.
+  Set `ANTHROPIC_API_KEY` as a user environment variable first.
+
+Autopilot still won't do these things, because they would mean sending false or guessed
+information under your name. It skips the job and lists it in the report instead:
+
+* claim anything that isn't in your master CV (invented bullets are reverted, and a
+  cover letter that still has unverified claims is left out)
+* guess a personal or legal answer (right to work, salary, notice period, convictions…)
+  that isn't in `answers.json`. Fill that file in fully to get the most applications through
+* solve CAPTCHAs or get past a login wall
+* go over `daily_cap`
+
+**Account risk:** LinkedIn and Indeed ban automated applying and can restrict your account.
+To keep autopilot to company application sites only, set
+`auto_submit_hosts = ["boards.greenhouse.io", "jobs.lever.co", "jobs.ashbyhq.com", "apply.workable.com"]`.
+
+## Daily use (with review)
+
+Set `mode = "assist"` in `config.toml` if you want to approve each application yourself.
 
 ```bash
 jobapplier run                 # fetch + match + tailor
@@ -92,10 +128,10 @@ salary, notice period, criminal record, clearance and similar questions from
 picks "Prefer not to say" (set `eeo_policy`). Answers the model writes for open questions
 ("Why do you want to work here?") are labelled `[AI answer]` for you to check.
 
-**You submit by default.** In `assist` mode the form is filled and left open for you to
+**When it submits.** In `assist` mode the form is filled and left open for you to
 check and submit. The tool only submits on its own when **all** of these hold:
-* you ran `apply --submit` (or set `mode = "auto"`)
-* the form is on a host in `auto_submit_hosts` (Greenhouse, Lever, Ashby, Workable by default; never LinkedIn or Indeed)
+* you ran `autopilot` or `apply --submit` (or set `mode = "auto"`)
+* the form is on a host in `auto_submit_hosts` (`"*"` = any site)
 * every required question is answered, with no CAPTCHA and no login wall
 * no AI-written answers are waiting for review (unless `allow_generated_answers_in_auto = true`)
 

@@ -187,6 +187,28 @@ def cmd_apply(args):
             polite_delay(app.cfg)
 
 
+def cmd_autopilot(args):
+    app = _app(args)
+    app.cfg.set("apply.mode", "auto")
+    urls = []
+    f = Path(args.urls_file) if args.urls_file else app.cfg.home / "urls.txt"
+    if f.exists():
+        urls = [u.strip() for u in f.read_text().splitlines() if u.strip() and not u.startswith("#")]
+    s = app.autopilot(urls)
+    print(f"\nSubmitted {len(s['submitted'])} application(s):")
+    for x in s["submitted"]:
+        print(f"  ✓ {x}")
+    if s["not_submitted"]:
+        print(f"\nCouldn't submit {len(s['not_submitted'])} (finish these by hand):")
+        for x in s["not_submitted"]:
+            print(f"  · {x}")
+    for e in s["errors"]:
+        print(f"  ! {e}")
+    print(f"\nReport: {s['report']}")
+    if f.exists() and urls and args.clear_urls:
+        f.write_text("")
+
+
 def cmd_list(args):
     app = _app(args)
     rows = app.db.list(args.status) if args.status else app.db.list()
@@ -247,6 +269,12 @@ def main(argv=None):
 
     sub.add_parser("run", help="fetch + match + tailor in one go").set_defaults(fn=cmd_run)
     sub.add_parser("review", help="approve/reject tailored applications").set_defaults(fn=cmd_review)
+
+    s = sub.add_parser("autopilot", help="find, tailor and SUBMIT applications with no review")
+    s.add_argument("--urls-file", help="extra job links (default: urls.txt in the workspace)")
+    s.add_argument("--clear-urls", action="store_true", help="empty the urls file after use")
+    s.add_argument("--headless", action="store_true")
+    s.set_defaults(fn=cmd_autopilot)
 
     s = sub.add_parser("apply", help="fill in applications for approved jobs")
     s.add_argument("ids", nargs="*")

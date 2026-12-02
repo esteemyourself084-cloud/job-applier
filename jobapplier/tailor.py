@@ -216,7 +216,11 @@ def tailor(job: Job, profile: Profile, llm, cfg) -> Tailored:
             still = unsupported(fixed, profile, extra=context)
             letter = fixed if len(still) < len(bad) else letter
             bad = still if len(still) < len(bad) else bad
-        if bad:
+        if bad and cfg.get("apply.mode") == "auto":
+            # Unattended: never send a letter containing claims we couldn't verify.
+            report["warnings"].append(f"Cover letter dropped: still mentioned {bad}, not in master CV")
+            letter = ""
+        elif bad:
             report["warnings"].append(f"Cover letter mentions terms not in master CV: {bad} - check before sending")
     return Tailored(cv=cv, letter=letter, report=report)
 

@@ -171,7 +171,7 @@ class Applier:
                 (out_dir / "generated_answers.json").write_text(json.dumps(generated, indent=2), "utf-8")
 
             form_host = host(frame.url if frame is not None else page.url) or host(page.url)
-            allowed = any(form_host == h or form_host.endswith("." + h)
+            allowed = any(h == "*" or form_host == h or form_host.endswith("." + h)
                           for h in self.cfg.get("apply.auto_submit_hosts", []))
             reasons = []
             if not submit:

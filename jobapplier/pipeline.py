@@ -110,6 +110,57 @@ class App:
         letter = (d / "cover_letter.txt").read_text("utf-8") if (d / "cover_letter.txt").exists() else ""
         return files, letter
 
+    # autopilot: everything, no human in the loop
+    def autopilot(self, urls: list[str] | None = None, delay=None) -> dict:
+        """fetch -> match -> tailor -> auto-approve -> submit. Returns a summary."""
+        from .applier import polite_delay
+        summary = {"added": 0, "matched": 0, "tailored": 0, "submitted": [], "not_submitted": [], "errors": []}
+        try:
+            summary["added"] += self.fetch()
+        except Exception as e:
+            summary["errors"].append(f"fetch: {e}")
+        for u in urls or []:
+            try:
+                summary["added"] += bool(self.add_url(u, browser=False))
+            except Exception as e:
+                summary["errors"].append(f"{u}: {e}")
+        self.match()
+        threshold = float(self.cfg.get("apply.auto_approve_min_score") or self.cfg.get("matching.min_score", 65))
+        matched = self.db.list("matched")
+        summary["matched"] = len(matched)
+        for row in matched:
+            if (row["score"] or 0) < threshold:
+                continue
+            try:
+                self.tailor(row["id"])
+                self.db.set(row["id"], status="approved")
+                summary["tailored"] += 1
+            except Exception as e:
+                summary["errors"].append(f"tailor {row['id'][:8]}: {e}")
+        cap = int(self.cfg.get("apply.daily_cap", 10))
+        for row in self.db.list("approved"):
+            if self.db.submitted_today() >= cap:
+                summary["not_submitted"].append(f"{row['title']} @ {row['company']}: daily cap reached")
+                continue
+            res = self.apply(row["id"], submit=True, interactive=False)
+            line = f"[{row['id'][:8]}] {row['title']} @ {row['company']}"
+            if res.status == "submitted":
+                summary["submitted"].append(line)
+                (delay or polite_delay)(self.cfg)
+            else:
+                summary["not_submitted"].append(f"{line}: {res.status} — {'; '.join(res.notes)}")
+        report = self.cfg.out_dir / today() / "autopilot_report.md"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        with report.open("a", encoding="utf-8") as fh:
+            fh.write(f"\n## Run {__import__('datetime').datetime.now():%H:%M}\n\n")
+            fh.write(f"New jobs: {summary['added']} · matched: {summary['matched']} · tailored: {summary['tailored']}\n\n")
+            fh.write("### Submitted\n" + "".join(f"- {s}\n" for s in summary["submitted"] or ["none"]) + "\n")
+            fh.write("### Not submitted (finish by hand)\n" + "".join(f"- {s}\n" for s in summary["not_submitted"] or ["none"]) + "\n")
+            if summary["errors"]:
+                fh.write("### Errors\n" + "".join(f"- {s}\n" for s in summary["errors"]) + "\n")
+        summary["report"] = str(report)
+        return summary
+
     # apply
     def apply(self, job_id: str, submit: bool, ask=None, interactive=True) -> Result:
         row = self.db.get(job_id)

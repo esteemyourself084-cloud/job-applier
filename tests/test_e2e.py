@@ -162,3 +162,18 @@ def test_ai_answers_block_auto_submit(server, workspace):
     assert res.status == "prefilled"
     assert any("AI-written" in n for n in res.notes)
     assert SUBMISSIONS == []
+
+
+def test_autopilot_applies_without_review(server, workspace):
+    SUBMISSIONS.clear()
+    app = make_app(workspace, allow_generated=True)
+    app.cfg.set("apply.mode", "auto")
+    app.cfg.set("apply.auto_submit_hosts", ["*"])
+    app.cfg.set("sources.adzuna.enabled", False)
+    app.cfg.set("sources.reed.enabled", False)
+    s = app.autopilot([server + "/job/2"], delay=lambda cfg: None)
+    assert len(s["submitted"]) == 1, s
+    assert SUBMISSIONS and SUBMISSIONS[-1]["first_name"] == "Sam"
+    assert "Kubernetes" not in json.dumps(SUBMISSIONS[-1])
+    report = open(s["report"]).read()
+    assert "Submitted" in report and "Widgets Ltd" in report
