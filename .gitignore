@@ -12,3 +12,7 @@ out/
 /config.toml
 urls.txt
 .env
+/cv.variants.json
+/outreach.csv
+/applications.html
+.chrome-apply-profile/

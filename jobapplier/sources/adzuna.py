@@ -19,10 +19,13 @@ def fetch(cfg, http) -> list[Job]:
     country = cfg.get("sources.adzuna.country", "gb")
     s = cfg.get("search")
     jobs = []
-    for q in s.get("queries", []):
+    national = int(s.get("national_min_salary") or 0)
+    for q, national_pass in [(q, n) for q in s.get("queries", []) for n in ([False, True] if national else [False])]:
         params = {"app_id": os.environ["ADZUNA_APP_ID"], "app_key": os.environ["ADZUNA_APP_KEY"],
                   "what": q, "results_per_page": 50, "sort_by": "date"}
-        if s.get("location"):
+        if national_pass:
+            params["salary_min"] = national
+        elif s.get("location"):
             params["where"] = s["location"]
             params["distance"] = int(float(s.get("distance_miles", 20)) * 1.609)
         if s.get("max_age_days"):

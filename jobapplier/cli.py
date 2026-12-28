@@ -55,7 +55,9 @@ def cmd_login(args):
     with launch(cfg, headless=False) as ctx:
         for url in args.urls or ["https://www.linkedin.com/login", "https://secure.indeed.com/account/login"]:
             ctx.new_page().goto(url)
-        input("Log in to each site in the browser window, then press Enter here to save the session... ")
+        input("Log in to each site in the browser window (tick 'keep me signed in' where offered), "
+              "then press Enter HERE to save your sign-ins - don't close the browser window yourself... ")
+    print("Sign-ins saved.")
 
 
 def cmd_fetch(args):
@@ -125,6 +127,11 @@ def _print_job(app, row, full=False):
         if m.get("must_haves_missing"):
             print(f"  Missing: {', '.join(m['must_haves_missing'])}")
     if t:
+        reqs = t.get("requirements") or []
+        if reqs:
+            got = [r for r in reqs if r["covered"]]
+            print(f"  Requirements covered: {len(got)}/{len(reqs)}  "
+                  f"(must-haves {sum(r['covered'] for r in reqs if r['must_have'])}/{sum(r['must_have'] for r in reqs)})")
         if t.get("gaps"):
             print(f"  Gaps (not claimed on CV): {', '.join(t['gaps'])}")
         for w in t.get("warnings", []):
@@ -202,11 +209,58 @@ def cmd_autopilot(args):
         print(f"\nCouldn't submit {len(s['not_submitted'])} (finish these by hand):")
         for x in s["not_submitted"]:
             print(f"  · {x}")
+    if s.get("emailed"):
+        print(f"\nEmailed your CV to {len(s['emailed'])}:")
+        for x in s["emailed"]:
+            print(f"  ✉ {x}")
     for e in s["errors"]:
         print(f"  ! {e}")
     print(f"\nReport: {s['report']}")
     if f.exists() and urls and args.clear_urls:
         f.write_text("")
+
+
+def cmd_outreach(args):
+    from .outreach import Outreach
+    app = _app(args)
+    s = Outreach(app).run(send=args.send, limit=args.limit)
+    if not args.send:
+        print(f"{s['waiting']} email(s) ready. Check them in {s['preview']}")
+        print("Nothing was sent. To send: set outreach.enabled = true in config.toml, then run "
+              "`jobapplier outreach --send`.")
+        return
+    print(f"Sent {len(s['sent'])} email(s):")
+    for x in s["sent"]:
+        print(f"  ✉ {x}")
+    for x in s["failed"]:
+        print(f"  ! {x}")
+    left = s["waiting"] - len(s["sent"]) - len(s["failed"])
+    if left > 0:
+        print(f"{left} more wait for tomorrow (daily cap outreach.daily_cap).")
+
+
+def cmd_doctor(args):
+    """Check the model backend is ready."""
+    from .llm import OllamaLLM, make_llm
+    cfg = Config.load(args.home)
+    llm = make_llm(cfg)
+    if isinstance(llm, OllamaLLM):
+        try:
+            have = llm.models()
+        except Exception as e:
+            sys.exit(f"✗ Ollama isn't running at {llm.url}. Start the Ollama app (or `ollama serve`). [{e}]")
+        if llm.model not in have and not any(h.startswith(llm.model + ":") for h in have):
+            sys.exit(f"✗ Model '{llm.model}' not downloaded. Run: ollama pull {llm.model}\n  You have: {have or 'none'}")
+        print(f"✓ Ollama running, model {llm.model} ready")
+    else:
+        import os
+        if not os.environ.get("ANTHROPIC_API_KEY"):
+            sys.exit("✗ ANTHROPIC_API_KEY is not set")
+        print(f"✓ Claude API key set, model {llm.model}")
+    print("Testing a reply...")
+    print("  ->", str(llm.json("You answer in JSON.", 'Return {"ok": true}', max_tokens=50)))
+    for f in (cfg.cv_path, cfg.answers_path, cfg.home / "config.toml"):
+        print(("✓ " if f.exists() else "✗ missing ") + str(f))
 
 
 def cmd_list(args):
@@ -276,12 +330,19 @@ def main(argv=None):
     s.add_argument("--headless", action="store_true")
     s.set_defaults(fn=cmd_autopilot)
 
+    s = sub.add_parser("outreach", help="email your CV to companies/recruiters that invite CVs by email")
+    s.add_argument("--send", action="store_true", help="really send (default: only write a preview)")
+    s.add_argument("--limit", type=int, help="send at most this many now")
+    s.set_defaults(fn=cmd_outreach)
+
     s = sub.add_parser("apply", help="fill in applications for approved jobs")
     s.add_argument("ids", nargs="*")
     s.add_argument("--submit", action="store_true",
                    help="allow auto-submit on trusted ATS hosts when every check passes")
     s.add_argument("--headless", action="store_true")
     s.set_defaults(fn=cmd_apply)
+
+    sub.add_parser("doctor", help="check the AI model (Ollama or Claude) and your files are ready").set_defaults(fn=cmd_doctor)
 
     s = sub.add_parser("list", help="list jobs")
     s.add_argument("--status")

@@ -72,6 +72,10 @@ def _dates(e: dict) -> str:
     return f"{s} – {en or 'Present'}" if s else (en or "")
 
 
+def _pair(a, b) -> str:
+    return " — ".join(str(x) for x in (a, b) if x)
+
+
 def _contact_line(b: dict) -> str:
     bits = [b.get("location"), b.get("email"), b.get("phone")]
     bits += [l.get("url") for l in b.get("links", []) or []]
@@ -108,7 +112,7 @@ def cv_pdf(cv: dict, path: Path) -> Path:
     if cv.get("experience"):
         section("Experience")
         for e in cv["experience"]:
-            f.append(Paragraph(f"{_t(e.get('title'))} — {_t(e.get('company'))}", st["role"]))
+            f.append(Paragraph(_t(_pair(e.get('title'), e.get('company'))), st["role"]))
             meta = "  |  ".join(x for x in [_dates(e), e.get("location", "")] if x)
             if meta:
                 f.append(Paragraph(_t(meta), st["meta"]))
@@ -124,7 +128,7 @@ def cv_pdf(cv: dict, path: Path) -> Path:
     if cv.get("education"):
         section("Education")
         for ed in cv["education"]:
-            f.append(Paragraph(f"{_t(ed.get('degree'))} — {_t(ed.get('institution'))}", st["role"]))
+            f.append(Paragraph(_t(_pair(ed.get('degree'), ed.get('institution'))), st["role"]))
             meta = "  |  ".join(x for x in [_dates(ed), ed.get("notes", "")] if x)
             if meta:
                 f.append(Paragraph(_t(meta), st["meta"]))
@@ -177,7 +181,7 @@ def cv_docx(cv: dict, path: Path) -> Path:
         d.add_heading("Experience", level=1)
         for e in cv["experience"]:
             p = d.add_paragraph()
-            p.add_run(f"{e.get('title', '')} — {e.get('company', '')}").bold = True
+            p.add_run(_pair(e.get('title'), e.get('company'))).bold = True
             meta = "  |  ".join(x for x in [_dates(e), e.get("location", "")] if x)
             if meta:
                 d.add_paragraph(meta)
@@ -194,7 +198,7 @@ def cv_docx(cv: dict, path: Path) -> Path:
         d.add_heading("Education", level=1)
         for ed in cv["education"]:
             p = d.add_paragraph()
-            p.add_run(f"{ed.get('degree', '')} — {ed.get('institution', '')}").bold = True
+            p.add_run(_pair(ed.get('degree'), ed.get('institution'))).bold = True
             meta = "  |  ".join(x for x in [_dates(ed), ed.get("notes", "")] if x)
             if meta:
                 d.add_paragraph(meta)

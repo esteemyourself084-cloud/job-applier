@@ -88,7 +88,8 @@ class StubHTTP:
 
     def get(self, url, **kw):
         data = next(v for k, v in self.routes.items() if k in url)
-        return type("R", (), {"json": lambda self: data, "text": json.dumps(data)})()
+        text = data if isinstance(data, str) else json.dumps(data)
+        return type("R", (), {"json": lambda self: data, "text": text})()
 
 
 def test_board_sources_and_filters(workspace):
@@ -154,3 +155,164 @@ def test_render(profile, tmp_path):
     render.cv_docx(cv, tmp_path / "cv.docx")
     render.letter_pdf("Dear Hiring Manager,\n\nHello.\n\nSam", profile.basics, tmp_path / "l.pdf")
     assert (tmp_path / "cv.docx").stat().st_size > 1000
+
+
+def test_dob_and_saved_diversity_answers():
+    import datetime as dt
+    from jobapplier.profile import Profile, age_from
+    assert age_from("10/05/2009", dt.date(2027, 5, 9)) == 17
+    assert age_from("10/05/2009", dt.date(2027, 5, 10)) == 18
+    young = Profile({"basics": {"name": "A B"}}, {"date_of_birth": "10/05/2009", "over_18": "Yes"})
+    assert young.answers["over_18"] == ("Yes" if age_from("10/05/2009") >= 18 else "No")
+    p = Profile({"basics": {"name": "A B"}}, {"eeo_disability": "No", "eeo_veteran": "No",
+                                              "date_of_birth": "10/05/2009"})
+    f = lambda label, kind="select", **kw: {"id": "f1", "kind": kind, "label": label, "value": "", **kw}
+    vet = [{"label": "I am a protected veteran", "value": "a"},
+           {"label": "I am not a protected veteran", "value": "b"},
+           {"label": "I don't wish to answer", "value": "c"}]
+    assert plan_rule(f("Veteran status", options=vet), p, {}, "")["value"] == "No"
+    assert best_option(vet, "No") == 1
+    dis = [{"label": "Yes", "value": "y"}, {"label": "No", "value": "n"}, {"label": "Prefer not to say", "value": "x"}]
+    assert plan_rule(f("Do you consider yourself to have a disability?", options=dis), p, {}, "")["value"] == "No"
+    assert plan_rule(f("Date of birth", "date"), p, {}, "")["value"] == "10/05/2009"
+    assert plan_rule(f("Gender", options=dis), p, {}, "")["value"] == "Prefer not to say"
+
+
+def test_more_ats_sources(workspace):
+    workspace.set("sources.ashby.boards", ["acme"])
+    workspace.set("sources.workable.boards", ["wco"])
+    workspace.set("sources.smartrecruiters.boards", ["SRCo"])
+    workspace.set("sources.jobvite.boards", [{"name": "cdw", "locations": ["Peterborough"], "all_titles": True}])
+    jobvite_html = """<table><tr><td class="jv-job-list-name"><a href="/cdw/job/oAVAtfwi">Service Delivery Associate</a></td>
+      <td class="jv-job-list-location">Hybrid Remote, Peterborough, England</td></tr>
+      <tr><td><a href="/cdw/job/zzz11111">Account Manager</a></td><td class="jv-job-list-location">London, England</td></tr></table>"""
+    http = StubHTTP({
+        "api.ashbyhq.com": {"jobs": [{"id": "1", "title": "Junior DevOps Engineer", "location": "London",
+                                      "isRemote": True, "jobUrl": "https://jobs.ashbyhq.com/acme/1",
+                                      "applyUrl": "https://jobs.ashbyhq.com/acme/1/application",
+                                      "descriptionPlain": "AWS"}]},
+        "workable.com": {"name": "W Co", "jobs": [{"title": "Cloud Engineer", "shortcode": "AB1", "city": "Cambridge",
+                                                   "country": "United Kingdom", "description": "<p>Linux</p>"}]},
+        "smartrecruiters.com": {"content": [{"id": "77", "name": "Platform Engineer",
+                                             "location": {"city": "Peterborough", "country": "gb"}}]},
+        "jobvite.com": jobvite_html,
+    })
+    jobs = {j.source: j for j in sources.fetch_all(workspace, http, log=lambda *_: None)}
+    assert jobs["ashby"].apply_url.endswith("/application") and "Remote" in jobs["ashby"].location
+    assert jobs["workable"].company == "W Co" and jobs["workable"].url.endswith("/j/AB1/")
+    assert jobs["smartrecruiters"].url == "https://jobs.smartrecruiters.com/SRCo/77"
+    jv = [j for j in sources.fetch_all(workspace, http, log=lambda *_: None) if j.source == "jobvite"]
+    assert [j.title for j in jv] == ["Service Delivery Associate"]   # any title, Peterborough only
+    assert jv[0].apply_url == "https://jobs.jobvite.com/cdw/job/oAVAtfwi/apply" and jv[0].company == "CDW"
+
+
+def test_recruitee_source(workspace):
+    workspace.set("sources.recruitee.boards", ["azmtalent"])
+    workspace.set("location_rules", [{"name": "gulf", "places": ["gulf"], "min_salary_gbp": 0}])
+    http = StubHTTP({"recruitee.com": {"offers": [
+        {"id": 5, "title": "DevOps Engineer", "location": "Riyadh, Saudi Arabia", "careers_url": "https://azmtalent.recruitee.com/o/devops",
+         "careers_apply_url": "https://azmtalent.recruitee.com/o/devops/c/new", "description": "<p>AWS</p>", "company_name": "AZM"},
+        {"id": 6, "title": "DevOps Engineer", "location": "Berlin, Germany", "careers_url": "x"}]}})
+    jobs = sources.fetch_all(workspace, http, log=lambda *_: None)
+    assert [j.company for j in jobs] == ["AZM"] and jobs[0].apply_url.endswith("/c/new")
+
+
+
+def test_only_real_deal_breakers_skip(workspace):
+    from jobapplier import matcher
+    workspace.set("preferences.deal_breakers", ["apprenticeship", "requires active SC/DV security clearance"])
+    workspace.set("matching.min_score", 20)
+    m = lambda *d: {"score": 45, "deal_breakers": list(d)}
+    # soft complaints from the model no longer veto a job
+    assert matcher.decide(m("Candidate is a Junior/Entry-level profile; role requires 3+ years"), workspace) == "matched"
+    assert matcher.decide(m("Location: job is in Glasgow, candidate is in Peterborough"), workspace) == "matched"
+    assert matcher.decide(m("Salary not stated (candidate requires £40,000/yr)"), workspace) == "matched"
+    assert matcher.decide(m("Candidate lacks AZ-104 and SC-300 certifications"), workspace) == "matched"
+    # real blockers still do
+    assert matcher.decide(m("Requires active SC clearance (candidate does not have it)"), workspace) == "skipped"
+    assert matcher.decide(m("Language mismatch: job requires Mandarin"), workspace) == "skipped"
+    assert matcher.decide(m("Self-funded training programme, not a job"), workspace) == "skipped"
+    assert matcher.decide(m("This is an apprenticeship"), workspace) == "skipped"
+    assert matcher.decide(m("Requires a full UK driving licence"), workspace) == "skipped"
+    assert matcher.decide({"score": 10, "deal_breakers": []}, workspace) == "skipped"
+
+
+def test_target_role_hit_support_roles():
+    from jobapplier.matcher import target_role_hit as h
+    roles = ["Junior DevOps Engineer", "IT Support", "1st/2nd/first/second Line Support", "Service Desk", "Helpdesk"]
+    assert h("2nd Line IT Support Analyst", roles) == "IT Support"
+    assert h("First Line Support Engineer", roles) == "1st/2nd/first/second Line Support"
+    assert h("Helpdesk Technician", roles) == "Helpdesk"
+    assert h("Customer Support Advisor", roles) == ""
+    assert h("Senior Accountant", roles) == ""
+
+
+def test_single_option_required_select_is_chosen(profile):
+    from jobapplier.rules import plan_rule
+    f = {"id": "f0", "kind": "select", "label": "Location of Residence and Language:", "required": True, "value": "",
+         "options": [{"label": "Select your location of residence and language", "value": ""},
+                     {"label": "Global - English", "value": "g1"}]}
+    p = plan_rule(f, profile, {}, "")
+    assert p["action"] == "choose" and p["index"] == 1
+
+
+def test_fixed_cv_versions(workspace, profile):
+    import json
+    from jobapplier import fixedcv
+    from jobapplier.models import Job
+    (workspace.home / "cv.variants.json").write_text(json.dumps({"variants": [
+        {"name": "IT Support", "match_titles": ["IT Support", "Service Desk"], "headline": "IT Support",
+         "summary": "Support person.", "letter": "Dear {company}, re {title}. {name}"},
+        {"name": "DevOps", "match_titles": [], "headline": "Junior DevOps Engineer", "letter": "Hi {company}"}]}))
+    t = fixedcv.build(Job(source="t", title="2nd Line IT Support Analyst", company="Acme", url="u", description="x"), profile, workspace)
+    assert t.report["version"] == "IT Support" and t.cv["headline"] == "IT Support"
+    assert t.cv["summary"] == "Support person." and t.letter.startswith("Dear Acme, re 2nd Line IT Support Analyst.")
+    assert t.cv["experience"] == profile.cv["experience"]  # nothing invented or dropped
+    t = fixedcv.build(Job(source="t", title="Platform Engineer", company="Acme", url="u", description="x"), profile, workspace)
+    assert t.report["version"] == "DevOps" and t.cv["summary"] == profile.cv["summary"]
+
+
+
+def test_repair_keeps_one_click_applications(workspace):
+    """Reed one-click sends upload no CV and fill no name; the repair must not undo them."""
+    from jobapplier.pipeline import App
+    from jobapplier.db import DB
+    app = App.__new__(App); app.cfg = workspace; app.echo = lambda *a: None
+    app.db = DB(workspace.home / "t.db")
+    job = app.db  # noqa
+    from jobapplier.models import Job
+    j = Job(source="t", title="T", company="C", url="https://www.reed.co.uk/jobs/x/1")
+    app.db.add_job(j)
+    app.db.set(j.id, status="applied", out_dir=str(workspace.home))
+    (workspace.home / "apply_log.json").write_text('{"fields": [{"field": "town or postcode", "action": "fill"}]}')
+    app.db.con.execute("INSERT INTO applications (job_id, at, mode, result, notes) VALUES (?,?,?,?,?)",
+                       (j.id, "2026-12-09T21:58:47+00:00", "auto", "not_sent", "filled a job-board alert form"))
+    app.db.con.execute("INSERT INTO applications (job_id, at, mode, result, notes) VALUES (?,?,?,?,?)",
+                       (j.id, "2026-12-16T12:40:00+00:00", "auto", "submitted", ""))
+    app.db.con.commit()
+    app.repair_false_submissions()
+    res = [r[0] for r in app.db.con.execute("SELECT result FROM applications ORDER BY at")]
+    assert res == ["submitted", "submitted"]
+    assert app.db.get(j.id)["status"] == "applied"
+
+
+def test_training_schemes_and_copies_of_one_advert(workspace):
+    from jobapplier import matcher
+    from jobapplier.db import DB
+    from jobapplier.models import Job
+    from jobapplier.pipeline import App
+    assert matcher.training_scheme("DevOps Engineer Practicum | No experience needed (Ref: 7501)")
+    assert matcher.training_scheme("Trainee IT Field Service Engineer - Full Training Provided")
+    assert not matcher.training_scheme("Junior DevOps Engineer")
+    assert not matcher.training_scheme("Graduate IT Support Technician")
+    app = App.__new__(App); app.cfg = workspace; app.echo = lambda *a: None
+    app.db = DB(workspace.home / "t2.db")
+    a = Job(source="t", title="IT Support Analyst", company="Acme Ltd", url="https://x/1", location="Leeds")
+    b = Job(source="t", title="IT Support Analyst", company="Acme Ltd", url="https://x/2", location="York")
+    c = Job(source="t", title="Service Desk Analyst", company="Acme Ltd", url="https://x/3", location="York")
+    for j in (a, b, c):
+        app.db.add_job(j)
+    app.db.log_application(a.id, "auto", "needs_manual", "login")
+    assert app.attempted_elsewhere(app.db.get(b.id))      # same advert, other town
+    assert not app.attempted_elsewhere(app.db.get(a.id))  # its own retry is allowed
+    assert not app.attempted_elsewhere(app.db.get(c.id))  # a different job
