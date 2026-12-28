@@ -181,4 +181,18 @@ class App:
                       "unconfirmed": "needs_manual", "needs_manual": "needs_manual"}.get(res.status, "failed")
         self.db.set(job.id, status=new_status)
         self.db.log_application(job.id, "auto" if submit else "assist", res.status, "; ".join(res.notes), res.screenshot)
+        if new_status == "applied":
+            self.notify_tracker(job)
         return res
+
+    def notify_tracker(self, job: Job) -> None:
+        url = self.cfg.get("tracker.url")
+        if not url:
+            return
+        import requests
+        try:
+            r = requests.post(url, data={"company": job.company, "role": job.title}, timeout=5)
+            r.raise_for_status()
+            self.echo(f"Added to job tracker: {job.title} @ {job.company}")
+        except requests.RequestException as e:
+            self.echo(f"Could not update the job tracker: {e}")

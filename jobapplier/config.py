@@ -47,6 +47,7 @@ DEFAULTS = {
         "executable_path": "",
         "no_sandbox": False,
     },
+    "tracker": {"url": ""},    # empty = off
     "llm": {"model": "claude-sonnet-5-5", "max_tokens": 4096},
 }
 

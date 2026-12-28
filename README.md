@@ -138,6 +138,19 @@ check and submit. The tool only submits on its own when **all** of these hold:
 **Other limits:** a daily cap, a random 30–90 s pause between submissions, duplicate
 detection across sources, and CAPTCHAs are always left for you to solve.
 
+## Job tracker (optional)
+
+To record every application in a job tracker web app, set its address in `config.toml`:
+
+```toml
+[tracker]
+url = "http://192.168.56.11:5000/add"
+```
+
+After each successful application the tool sends a form POST with `company` and `role`.
+If the tracker can't be reached, it prints a message and carries on. Jobs you mark with
+`set-status` aren't sent.
+
 ## Job statuses
 
 `new → matched | skipped → tailored → approved | rejected → applied | prefilled | needs_manual | failed`
