@@ -50,7 +50,7 @@ def fetch_all(cfg, http, log=print) -> list[Job]:
         if not src.enabled(cfg):
             continue
         try:
-            found = src.fetch(cfg, http)
+            found = src.fetch(cfg, http, log) if src in BOARDS else src.fetch(cfg, http)
         except Exception as e:
             log(f"  ! {src.NAME}: {e}")
             continue

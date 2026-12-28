@@ -29,6 +29,10 @@ def test_countries():
     assert countries_in("Riyadh, Saudi Arabia") == ["Saudi Arabia"]
     assert countries_in("Hybrid Remote, Peterborough, England") == ["United Kingdom"]
     assert "Egypt" in countries_in("New Cairo, EG")
+    assert countries_in("New York, NY") == ["Other"]          # not the UK's York
+    assert countries_in("Sydney, New South Wales") == ["Other"]
+    assert countries_in("York") == ["United Kingdom"]
+    assert "United Kingdom" in countries_in("London / New York")
 
 
 def test_rules(workspace):
@@ -44,6 +48,7 @@ def test_rules(workspace):
     assert ok(J("Cairo, Egypt", "$2,000 per month"))                      # ≈ £19k > £15k
     assert not ok(J("Berlin, Germany", "€90,000"))                        # not in any rule
     assert not ok(J("Remote - US", "$150,000"))
+    assert not ok(J("New York / Remote", "$150,000"))
     workspace.set("salary.unknown", "skip")
     assert not ok(J("London", ""))
 

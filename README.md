@@ -173,7 +173,7 @@ To record every application in a job tracker web app, set its address in `config
 
 ```toml
 [tracker]
-url = "http://192.168.56.11:5000/add"
+url = "http://192.168.56.11/add"
 ```
 
 After each successful application the tool sends a form POST with `company` and `role`.

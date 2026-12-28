@@ -6,7 +6,7 @@ from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 
 from ..models import Job
-from .boards import entries, tag
+from .boards import entries, fetch_each, tag
 
 NAME = "jobvite"
 KEY = "sources.jobvite.boards"
@@ -36,12 +36,15 @@ def parse_list(html: str, company: str, base: str) -> list[Job]:
     return jobs
 
 
-def fetch(cfg, http) -> list[Job]:
+def fetch_board(b: dict, http) -> list[Job]:
     jobs = []
-    for b in entries(cfg, KEY):
-        base = f"https://jobs.jobvite.com/{b['name']}/jobs"
-        for j in parse_list(http.get(base).text, b["name"], base):
-            if b.get("display"):
-                j.company = b["display"]
-            jobs.append(tag(j, b))
+    base = f"https://jobs.jobvite.com/{b['name']}/jobs"
+    for j in parse_list(http.get(base).text, b["name"], base):
+        if b.get("display"):
+            j.company = b["display"]
+        jobs.append(tag(j, b))
     return jobs
+
+
+def fetch(cfg, http, log=print) -> list[Job]:
+    return fetch_each(cfg, KEY, NAME, fetch_board, http, log)

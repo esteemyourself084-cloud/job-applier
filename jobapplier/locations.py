@@ -70,6 +70,8 @@ OTHER_PLACES = ["us", "usa", "u.s.", "united states", "america", "canada", "mexi
                 "india", "china", "japan", "singapore", "australia", "new zealand", "south africa", "israel",
                 "philippines", "vietnam", "korea", "berlin", "paris", "madrid", "amsterdam", "dublin", "new york",
                 "san francisco", "toronto", "bangalore", "bengaluru", "sydney", "lisbon", "warsaw", "munich"]
+# Places abroad whose names contain a UK one ("York", "England", "Wales").
+NOT_UK = ["new york", "new england", "new south wales"]
 GROUPS = {
     "gulf": ["Saudi Arabia", "United Arab Emirates", "Qatar", "Kuwait", "Bahrain", "Oman"],
     "middle-east": ["Saudi Arabia", "United Arab Emirates", "Qatar", "Kuwait", "Bahrain", "Oman", "Egypt", "Jordan",
@@ -94,9 +96,12 @@ def _has(text: str, word: str) -> bool:
 def countries_in(location: str) -> list[str]:
     t = (location or "").lower()
     found = [c for c, words in COUNTRIES.items() if _has(t, c.lower()) or any(_has(t, w) for w in words)]
-    if any(_has(t, w) for w in UK_WORDS + UK_CITIES):
+    uk_text = t
+    for place in NOT_UK:
+        uk_text = uk_text.replace(place, " ")
+    if any(_has(uk_text, w) for w in UK_WORDS + UK_CITIES):
         found.append("United Kingdom")
-    if any(_has(t, w) for w in OTHER_PLACES):
+    if any(_has(t, w) for w in OTHER_PLACES + NOT_UK):
         found.append("Other")
     return found
 
