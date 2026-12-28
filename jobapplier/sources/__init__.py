@@ -5,9 +5,10 @@ import datetime as dt
 
 from ..models import Job
 from ..util import parse_date
-from . import adzuna, greenhouse, lever, reed, webpage
+from . import adzuna, ashby, greenhouse, jobvite, lever, recruitee, reed, smartrecruiters, webpage, workable
 
-SOURCES = [adzuna, reed, greenhouse, lever]
+SOURCES = [adzuna, reed, greenhouse, lever, ashby, workable, smartrecruiters, jobvite, recruitee]
+BOARDS = (greenhouse, lever, ashby, workable, smartrecruiters, jobvite, recruitee)
 
 
 def title_matches(title: str, queries: list[str]) -> bool:
@@ -25,11 +26,21 @@ def passes_filters(job: Job, cfg, board_source: bool = False) -> bool:
         if d and (dt.date.today() - d).days > int(s["max_age_days"]):
             return False
     if board_source:  # company boards return every role, so filter by title/location here
-        if not title_matches(job.title, s.get("queries", [])):
+        b = job.extra.get("board") or {}
+        if not b.get("all_titles") and not title_matches(job.title, s.get("queries", [])):
             return False
-        allowed = [a.lower() for a in s.get("allowed_locations", [])]
-        if allowed and not any(a in job.location.lower() for a in allowed):
-            return False
+        allowed = [a.lower() for a in (b.get("locations") or [])]
+        if allowed:
+            if not any(a in job.location.lower() for a in allowed):
+                return False
+        elif cfg.get("location_rules"):
+            from ..locations import rule_for
+            if not rule_for(job, cfg.get("location_rules")):
+                return False
+        else:
+            allowed = [a.lower() for a in s.get("allowed_locations", [])]
+            if allowed and not any(a in job.location.lower() for a in allowed):
+                return False
     return True
 
 
@@ -43,7 +54,7 @@ def fetch_all(cfg, http, log=print) -> list[Job]:
         except Exception as e:
             log(f"  ! {src.NAME}: {e}")
             continue
-        board = src in (greenhouse, lever)
+        board = src in BOARDS
         kept = [j for j in found if passes_filters(j, cfg, board_source=board)]
         log(f"  {src.NAME}: {len(found)} found, {len(kept)} after filters")
         jobs.extend(kept)
@@ -52,9 +63,10 @@ def fetch_all(cfg, http, log=print) -> list[Job]:
 
 def hydrate(job: Job, cfg, http) -> Job:
     """Make sure we have the full description before matching/tailoring."""
-    if job.source == "reed":
+    special = {"reed": reed.hydrate, "smartrecruiters": smartrecruiters.hydrate}.get(job.source)
+    if special:
         try:
-            return reed.hydrate(job, http)
+            return special(job, http)
         except Exception:
             return job
     if len(job.description) < 600 and job.url and job.source != "web":

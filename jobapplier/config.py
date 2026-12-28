@@ -27,6 +27,11 @@ DEFAULTS = {
         "reed": {"enabled": True},
         "greenhouse": {"boards": []},
         "lever": {"companies": []},
+        "ashby": {"boards": []},
+        "workable": {"boards": []},
+        "smartrecruiters": {"boards": []},
+        "jobvite": {"boards": []},
+        "recruitee": {"boards": []},
     },
     "matching": {"min_score": 65},
     "tailoring": {"max_bullets_per_role": 5, "max_projects": 3, "cover_letter": True},
@@ -48,7 +53,8 @@ DEFAULTS = {
         "no_sandbox": False,
     },
     "tracker": {"url": ""},    # empty = off
-    "llm": {"model": "claude-sonnet-5-5", "max_tokens": 4096},
+    "llm": {"provider": "anthropic", "model": "claude-sonnet-5-5", "max_tokens": 4096,
+            "ollama_url": "http://localhost:11434", "num_ctx": 16384},
 }
 
 
