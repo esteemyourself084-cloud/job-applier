@@ -43,6 +43,7 @@ enabled = true
 # Company job boards. Each entry is a name from the board's URL, or a table with its own filters:
 #   { name = "cdw", locations = ["Peterborough"], all_titles = true }
 # all_titles = every role at that company in those locations (poor fits are still skipped by scoring)
+# titles = ["tech support"] adds title searches for that company only
 [sources.greenhouse]
 boards = []        # boards.greenhouse.io/<board>   e.g. ["monzo", { name = "riskledger", region = "eu" }]
 
@@ -56,7 +57,7 @@ boards = []        # jobs.ashbyhq.com/<board>
 boards = []        # apply.workable.com/<account>
 
 [sources.smartrecruiters]
-boards = []        # jobs.smartrecruiters.com/<Company>
+boards = []        # jobs.smartrecruiters.com/<Company>   e.g. [{ name = "Version1", country = "gb" }]
 
 [sources.recruitee]
 boards = []        # <company>.recruitee.com
@@ -79,16 +80,19 @@ mode = "auto"
 auto_approve_min_score = 70   # only jobs scoring at least this are applied to automatically
 daily_cap = 10
 delay_seconds = [30, 90]
-# "*" = submit on any site, including LinkedIn Easy Apply and Indeed Apply.
-# LinkedIn and Indeed ban automated applying in their terms and can restrict your account.
+# "*" = submit on any site except hand_only_hosts.
 # For lower risk, list only ATS hosts, e.g. ["boards.greenhouse.io", "jobs.lever.co", "jobs.ashbyhq.com"]
 auto_submit_hosts = ["*"]
+# These sites ban or block automated applying and can close your account, so the tool never fills
+# in their forms. Their jobs go on your `jobapplier todo` list for you to do yourself.
+hand_only_hosts = ["totaljobs.com", "cwjobs.co.uk", "jobsite.co.uk", "caterer.com", "nijobs.com",
+                   "cv-library.co.uk", "linkedin.com", "indeed.com", "indeed.co.uk"]
 allow_generated_answers_in_auto = true   # submit AI-written answers to open questions without review
 eeo_policy = "decline"   # choose "Prefer not to say" on optional diversity questions
 
 [browser]
 headless = false
-profile_dir = ".browser-profile"   # log in to LinkedIn/Indeed here once: `jobapplier login`
+profile_dir = ".browser-profile"   # log in to Reed here once: `jobapplier login`
 channel = "chrome"                 # use installed Google Chrome; "" = Playwright Chromium
 executable_path = ""
 no_sandbox = false

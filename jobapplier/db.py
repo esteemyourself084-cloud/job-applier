@@ -9,9 +9,9 @@ from .models import Job
 from .util import now, today
 
 # Job lifecycle:
-# new -> matched | skipped -> tailored -> approved -> applied | prefilled | needs_manual | failed
+# new -> matched | skipped -> tailored -> approved -> applied | prefilled | needs_manual | by_hand | closed | failed
 STATUSES = ["new", "matched", "skipped", "tailored", "approved", "rejected",
-            "applied", "prefilled", "needs_manual", "failed"]
+            "applied", "prefilled", "needs_manual", "by_hand", "closed", "failed"]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
@@ -87,9 +87,14 @@ class DB:
     def attempts(self, job_id: str) -> int:
         return self.con.execute("SELECT COUNT(*) FROM applications WHERE job_id=?", (job_id,)).fetchone()[0]
 
+    def last_attempt(self, job_id: str) -> sqlite3.Row | None:
+        return self.con.execute("SELECT * FROM applications WHERE job_id=? ORDER BY id DESC LIMIT 1",
+                                (job_id,)).fetchone()
+
     def submitted_today(self) -> int:
+        """Applications the tool sent today. Ones you sent yourself (`done`) don't use up the daily cap."""
         return self.con.execute(
-            "SELECT COUNT(*) FROM applications WHERE day=? AND result IN ('submitted','submitted_by_user')",
+            "SELECT COUNT(*) FROM applications WHERE day=? AND result IN ('submitted','submitted_by_user') AND mode != 'hand'",
             (today(),)).fetchone()[0]
 
     def counts(self) -> dict:

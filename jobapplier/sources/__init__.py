@@ -27,7 +27,7 @@ def passes_filters(job: Job, cfg, board_source: bool = False) -> bool:
             return False
     if board_source:  # company boards return every role, so filter by title/location here
         b = job.extra.get("board") or {}
-        if not b.get("all_titles") and not title_matches(job.title, s.get("queries", [])):
+        if not b.get("all_titles") and not title_matches(job.title, s.get("queries", []) + (b.get("titles") or [])):
             return False
         allowed = [a.lower() for a in (b.get("locations") or [])]
         if allowed:

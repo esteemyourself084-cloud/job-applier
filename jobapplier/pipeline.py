@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import matcher, render, sources, tailor
+from . import forms, matcher, render, sources, tailor
 from .applier import Applier, Result
 from .config import Config
 from .db import DB
@@ -14,6 +14,7 @@ from .sources import webpage
 from .util import host, slugify, today
 
 
+REED = "www.reed.co.uk"
 FALSE_SUBMIT_FIXED = "2026-12-05"   # applications logged after this were checked for a real confirmation
 
 
@@ -154,7 +155,7 @@ class App:
         key = (norm_words(row["company"] or ""), norm_words(row["title"] or ""))
         for jid, company, title in self.db.con.execute(
                 "SELECT DISTINCT j.id, j.company, j.title FROM applications a JOIN jobs j ON j.id = a.job_id "
-                "WHERE j.id != ?", (row["id"],)):
+                "WHERE j.id != ? AND j.status != 'closed'", (row["id"],)):
             if (norm_words(company or ""), norm_words(title or "")) == key:
                 return True
         return False
@@ -245,6 +246,9 @@ class App:
 
         login_walls: set[str] = set()   # sites that asked you to sign in during this run
 
+        def hand_only(site: str) -> bool:
+            return forms.host_in(site, self.cfg.get("apply.hand_only_hosts"))
+
         def go(job_id: str):
             row = self.db.get(job_id)
             line = f"[{row['id'][:8]}] {row['title']} @ {row['company']}"
@@ -259,6 +263,9 @@ class App:
             if self.attempted_elsewhere(row):
                 return  # the same advert posted for another town was already tried
             site = host(row["url"] or "")
+            if hand_only(site):
+                self.db.set(job_id, status="by_hand")
+                return
             if site in login_walls:
                 return  # don't spend time writing CVs for a site you're signed out of; next run retries
             files_ready = bool(row["out_dir"]) and any(Path(row["out_dir"]).glob("*_CV.pdf"))
@@ -284,10 +291,16 @@ class App:
             except Exception as e:
                 summary["not_submitted"].append(f"{line}: {e}")
                 return
-            if any("sign in" in n.lower() or "log in" in n.lower() for n in res.notes):
-                login_walls.add(site)
-                summary["not_submitted"].append(f"{site} signed you out - run `jobapplier login https://{site}` "
-                                                f"and tick 'keep me signed in'; its jobs wait for the next run")
+            if res.login and res.host:
+                # The site that asked, not the one that linked to it: one Adzuna link that ends
+                # on a sign-in page must not stop every other Adzuna job.
+                if res.host not in login_walls:
+                    summary["not_submitted"].append(
+                        f"{res.host} signed you out - run `jobapplier login https://{res.host}` "
+                        f"and tick 'keep me signed in'")
+                login_walls.add(res.host)
+                if res.host == REED:
+                    self.db.set(job_id, status="approved")  # you have an account there: try again next run
             if res.status == "submitted":
                 summary["submitted"].append(line)
                 self.echo(f"  ✓ SUBMITTED {line}")
@@ -306,6 +319,8 @@ class App:
         for row in self.db.list(["prefilled", "needs_manual", "failed"]):
             if matcher.training_scheme(row["title"]):
                 self.db.set(row["id"], status="skipped")
+            elif (self.db.last_attempt(row["id"]) or {"result": ""})["result"] == "unconfirmed":
+                pass  # it may have gone through: applying again could send it twice
             elif self.db.attempts(row["id"]) < 2:
                 go(row["id"])
 
@@ -357,12 +372,25 @@ class App:
         (Path(row["out_dir"]) / "apply_log.json").write_text(
             json.dumps({"status": res.status, "notes": res.notes, "fields": res.log}, indent=2), "utf-8")
         new_status = {"submitted": "applied", "submitted_by_user": "applied", "prefilled": "prefilled",
-                      "unconfirmed": "needs_manual", "needs_manual": "needs_manual"}.get(res.status, "failed")
+                      "unconfirmed": "needs_manual", "needs_manual": "needs_manual", "by_hand": "by_hand", "closed": "closed"}.get(res.status, "failed")
         self.db.set(job.id, status=new_status)
-        self.db.log_application(job.id, "auto" if submit else "assist", res.status, "; ".join(res.notes), res.screenshot)
+        self.db.log_application(job.id, "auto" if submit else "assist", res.status, "; ".join(res.notes + ([f"stopped at {res.host}"] if res.host and new_status != "applied" else [])), res.screenshot)
         if new_status == "applied":
             self.notify_tracker(job)
         return res
+
+    def done_by_hand(self, job_id: str) -> Job:
+        """You applied yourself: record it, so the tool never applies again, and tell the tracker."""
+        row = self.db.get(job_id)
+        if not row:
+            raise ValueError(f"no job with id {job_id}")
+        job = self.db.job(row)
+        if row["status"] == "applied":
+            return job
+        self.db.set(job.id, status="applied")
+        self.db.log_application(job.id, "hand", "submitted_by_user")
+        self.notify_tracker(job)
+        return job
 
     def notify_tracker(self, job: Job) -> None:
         url = self.cfg.get("tracker.url")

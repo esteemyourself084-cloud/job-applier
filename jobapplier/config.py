@@ -42,6 +42,10 @@ DEFAULTS = {
         "delay_seconds": [30, 90],
         "auto_submit_hosts": ["boards.greenhouse.io", "job-boards.greenhouse.io",
                               "jobs.lever.co", "jobs.ashbyhq.com", "apply.workable.com"],
+        # Sites that ban automated applying or block it. The tool never fills these in; it
+        # puts their jobs on your `jobapplier todo` list instead.
+        "hand_only_hosts": ["totaljobs.com", "cwjobs.co.uk", "jobsite.co.uk", "caterer.com", "nijobs.com",
+                            "cv-library.co.uk", "linkedin.com", "indeed.com", "indeed.co.uk"],
         "allow_generated_answers_in_auto": False,
         "eeo_policy": "decline",   # decline = pick "prefer not to say" where offered
     },

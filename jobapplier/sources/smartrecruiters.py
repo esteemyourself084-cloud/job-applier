@@ -8,6 +8,7 @@ from .boards import entries, fetch_each, tag
 NAME = "smartrecruiters"
 KEY = "sources.smartrecruiters.boards"
 API = "https://api.smartrecruiters.com/v1/companies"
+PAGE, MAX_PAGES = 100, 5
 
 
 def enabled(cfg) -> bool:
@@ -16,8 +17,15 @@ def enabled(cfg) -> bool:
 
 def fetch_board(b: dict, http) -> list[Job]:
     jobs = []
-    data = http.get(f"{API}/{b['name']}/postings", params={"limit": 100}).json()
-    for r in data.get("content", []):
+    # country = "gb" asks for UK jobs only: big employers list thousands worldwide, 100 to a page
+    params = {"limit": PAGE, **({"country": b["country"]} if b.get("country") else {})}
+    rows = []
+    for page in range(MAX_PAGES):
+        data = http.get(f"{API}/{b['name']}/postings", params={**params, "offset": page * PAGE}).json()
+        rows += data.get("content", [])
+        if len(rows) >= data.get("totalFound", 0) or not data.get("content"):
+            break
+    for r in rows:
         l = r.get("location") or {}
         loc = ", ".join(x for x in (l.get("city"), l.get("region"), l.get("country")) if x)
         if l.get("remote"):

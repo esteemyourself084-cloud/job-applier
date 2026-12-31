@@ -7,6 +7,16 @@ from .rules import best_option, truthy
 
 EXTRACT_JS = r"""
 () => {
+  // Some sites (SmartRecruiters) build their forms from web components, whose real inputs
+  // sit in shadow roots that querySelectorAll doesn't look inside.
+  const deepAll = (sel, root = document, out = []) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.matches(sel)) out.push(e);
+      if (e.shadowRoot) deepAll(sel, e.shadowRoot, out);
+    }
+    return out;
+  };
+  const shadowHost = el => { const r = el.getRootNode(); return r instanceof ShadowRoot ? r.host : null; };
   const clean = s => (s || '').replace(/\s+/g, ' ').trim();
   const labelEl = el => {
     if (el.labels && el.labels.length) return el.labels[0];
@@ -38,6 +48,8 @@ EXTRACT_JS = r"""
         if (lab && !lab.contains(el)) t = lab.innerText;
       }
     }
+    const h = shadowHost(el);
+    if (!t && h) t = h.getAttribute('label') || h.getAttribute('aria-label') || '';
     return clean(t || el.name || '');
   };
   const groupLabel = (el, optionLabels) => {
@@ -58,9 +70,10 @@ EXTRACT_JS = r"""
     }
     return clean(el.name);
   };
-  const isReq = el => el.required || el.getAttribute('aria-required') === 'true';
+  const isReq = el => el.required || el.getAttribute('aria-required') === 'true' ||
+    !!(shadowHost(el) && shadowHost(el).hasAttribute('required'));
   const fields = []; const groups = {}; const firsts = {}; let n = 0;
-  for (const el of document.querySelectorAll('input, select, textarea')) {
+  for (const el of deepAll('input, select, textarea')) {
     const type = el.tagName === 'INPUT' ? (el.type || 'text').toLowerCase() : el.tagName.toLowerCase();
     if (['hidden', 'submit', 'button', 'image', 'reset', 'search', 'password'].includes(type)) continue;
     if (el.disabled || !visible(el)) continue;
@@ -96,12 +109,23 @@ EXTRACT_JS = r"""
 
 BUTTONS_JS = r"""
 () => {
+  // Some sites (SmartRecruiters) build their forms from web components, whose real inputs
+  // sit in shadow roots that querySelectorAll doesn't look inside.
+  const deepAll = (sel, root = document, out = []) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.matches(sel)) out.push(e);
+      if (e.shadowRoot) deepAll(sel, e.shadowRoot, out);
+    }
+    return out;
+  };
+  const shadowHost = el => { const r = el.getRootNode(); return r instanceof ShadowRoot ? r.host : null; };
   const out = []; let i = 0;
-  document.querySelectorAll('[data-ja-btn]').forEach(e => e.removeAttribute('data-ja-btn'));
-  for (const el of document.querySelectorAll('button, input[type=submit], input[type=button], a[role=button], [role=button], a')) {
+  deepAll('[data-ja-btn]').forEach(e => e.removeAttribute('data-ja-btn'));
+  for (const el of deepAll('button, input[type=submit], input[type=button], a[role=button], [role=button], a')) {
     const r = el.getBoundingClientRect();
     if (!(r.width > 0 && r.height > 0) || el.disabled) continue;
-    const text = (el.innerText || el.value || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+    const text = (el.innerText || el.value || el.getAttribute('aria-label') ||
+                  (shadowHost(el) || {}).innerText || '').replace(/\s+/g, ' ').trim();
     if (!text || text.length > 60) continue;
     el.setAttribute('data-ja-btn', String(i));
     let ctx = '';
@@ -310,12 +334,21 @@ def relocate(frame, f: dict) -> dict:
     return f
 
 
-_CAPTCHA_VISIBLE_JS = """(sel) => [...document.querySelectorAll(sel)].some(el => {
+_CAPTCHA_VISIBLE_JS = """(sel) => {
+  const deepAll = (root, out = []) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.matches(sel)) out.push(e);
+      if (e.shadowRoot) deepAll(e.shadowRoot, out);
+    }
+    return out;
+  };
+  return deepAll(document).some(el => {
   const src = el.getAttribute('src') || '';
   if (/size=invisible/.test(src) || el.closest('.grecaptcha-badge')) return false;  // background check, not a challenge
   const r = el.getBoundingClientRect(), s = getComputedStyle(el);
   return r.width >= 30 && r.height >= 30 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0';
-})"""
+  });
+}"""
 
 
 def has_captcha(page) -> bool:
@@ -332,15 +365,39 @@ def has_captcha(page) -> bool:
 
 BLOCK_RX = re.compile(r"detected suspicious behaviou?r|unusual (traffic|activity|behaviou?r) from your|"
                       r"access (is )?denied|you have been blocked|request (was )?blocked|are you a robot|"
-                      r"verify (that )?you are (a )?human|automated (queries|requests)", re.I)
+                      r"(verify|confirm) (that )?you are (a )?human|automated (queries|requests)|"
+                      r"triggered a security action", re.I)
+HUMAN_RX = re.compile(r"you are (a )?human|are you a robot", re.I)
+CLOSED_RX = re.compile(r"\b(job|vacancy|position|role|advert) (has (now )?(expired|closed)|is (now )?closed|is no longer "
+                       r"(available|open|accepting applications)|you requested was not found)|"
+                       r"no longer accepting applications|^\s*job not found\s*$", re.I | re.M)
+SIGNED_OUT_RX = re.compile(r"your session has expired", re.I)
+
+
+def _top_text(page) -> str:
+    try:
+        return page.inner_text("body")[:3000]
+    except Exception:
+        return ""
+
+
+def is_closed(page) -> bool:
+    """The advert has gone. Its page often still has a search box, which isn't a form to fill."""
+    return CLOSED_RX.search(_top_text(page)) is not None
+
+
+def signed_out(page) -> bool:
+    return SIGNED_OUT_RX.search(_top_text(page)) is not None
+
+
+def host_in(h: str, hosts) -> bool:
+    """h is one of these hosts, or a subdomain of one."""
+    return any(h == x or h.endswith("." + x) for x in hosts or [])
 
 
 def blocked_reason(page) -> str:
     """The site refused the automated browser (Adzuna's 'suspicious behaviour' page etc.)."""
-    try:
-        text = page.inner_text("body")[:3000]
-    except Exception:
-        return ""
+    text = _top_text(page)
     m = BLOCK_RX.search(text)
     return text[max(0, m.start() - 40): m.end() + 40].replace("\n", " ").strip() if m else ""
 

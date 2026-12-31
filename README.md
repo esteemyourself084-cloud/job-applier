@@ -24,8 +24,8 @@ fetch / add  ──►  match  ──►  tailor  ──►  review  ──►  
 them or mass-apply in their terms, and they detect it. Accounts get restricted, sometimes
 for good. So the tool works with the jobs you choose: copy links from LinkedIn/Indeed
 searches or job-alert emails into `urls.txt`, then run `jobapplier add --file urls.txt`.
-The application step still opens those pages in your own logged-in browser and fills in
-Easy Apply and Indeed Apply forms step by step. You press the final submit button.
+Their jobs are scored like any other, then go on your `jobapplier todo` list for you to apply
+to yourself.
 
 ## Setup
 
@@ -58,7 +58,7 @@ Then fill in three files:
 3. **`config.toml`**: search terms, location, score threshold, daily cap, apply mode.
 
 Run `jobapplier doctor` to check the AI model and your files are ready, then
-`jobapplier login` once to sign in to LinkedIn and Indeed in the tool's browser profile.
+`jobapplier login` once to sign in to Reed in the tool's browser profile.
 
 ## Choosing a model
 
@@ -86,8 +86,7 @@ jobapplier autopilot --headless
 
 This finds new jobs, adds any links you put in `urls.txt`, scores them, writes a CV and
 cover letter for every job scoring at least `auto_approve_min_score`, and **submits the
-applications with no review**. That includes LinkedIn Easy Apply and Indeed Apply, because
-`auto_submit_hosts = ["*"]`. Each run adds to `out/<date>/autopilot_report.md`, which
+applications with no review**, on any site except those in `hand_only_hosts`. Each run adds to `out/<date>/autopilot_report.md`, which
 lists what was submitted and what it couldn't finish.
 
 To run it every morning on your own computer:
@@ -108,9 +107,22 @@ information under your name. It skips the job and lists it in the report instead
 * solve CAPTCHAs or get past a login wall
 * go over `daily_cap`
 
-**Account risk:** LinkedIn and Indeed ban automated applying and can restrict your account.
-To keep autopilot to company application sites only, set
+**Sites it leaves to you:** LinkedIn, Indeed, Totaljobs and its sister sites, and CV-Library ban or
+block automated applying and can close your account. They're listed in `hand_only_hosts`, so the
+tool never fills in their forms. To keep autopilot to company application sites only, set
 `auto_submit_hosts = ["boards.greenhouse.io", "jobs.lever.co", "jobs.ashbyhq.com", "apply.workable.com"]`.
+
+## Jobs to finish by hand
+
+```bash
+jobapplier todo                 # opens a page of the best jobs that need you, best fit first
+jobapplier done 1a2b3c4d        # you applied: records it and sends it to your job tracker
+jobapplier done 1a2b3c4d --closed   # the job had gone
+```
+
+The list holds jobs on `hand_only_hosts`, and jobs where a site asked for a human check, a sign-in
+or an answer only you can give. It shows jobs scoring 65 or more that were found in the last 14 days;
+change that with `--min-score` and `--days`. These don't count towards `daily_cap`.
 
 ## Daily use (with review)
 
@@ -182,7 +194,7 @@ If the tracker can't be reached, it prints a message and carries on. Jobs you ma
 
 ## Job statuses
 
-`new → matched | skipped → tailored → approved | rejected → applied | prefilled | needs_manual | failed`
+`new → matched | skipped → tailored → approved | rejected → applied | prefilled | needs_manual | by_hand | closed | failed`
 
 Use `jobapplier set-status <id> applied` to record something you did by hand.
 

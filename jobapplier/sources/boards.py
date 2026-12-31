@@ -3,7 +3,8 @@
 Each board can be a plain name ("monzo") or a table with its own filters:
   { name = "cdw", locations = ["Peterborough"], all_titles = true }
 all_titles = true applies to every role at that company in those locations (the
-matcher still skips poor fits), not just ones matching search.queries."""
+matcher still skips poor fits), not just ones matching search.queries.
+titles = ["tech support"] adds title searches for that company only."""
 from __future__ import annotations
 
 
@@ -29,5 +30,5 @@ def fetch_each(cfg, key: str, name: str, fetch_board, http, log=print) -> list:
 
 
 def tag(job, board: dict):
-    job.extra["board"] = {k: v for k, v in board.items() if k in ("name", "locations", "all_titles", "region")}
+    job.extra["board"] = {k: v for k, v in board.items() if k in ("name", "locations", "all_titles", "titles", "region")}
     return job

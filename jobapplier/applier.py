@@ -41,10 +41,12 @@ Return JSON: {{"<field id>": {{"action": "fill|choose|skip|ask", "value": "...",
 
 @dataclass
 class Result:
-    status: str                       # submitted | submitted_by_user | prefilled | needs_manual | unconfirmed | failed
+    status: str                       # submitted | submitted_by_user | prefilled | needs_manual | by_hand | closed | unconfirmed | failed
     notes: list[str] = field(default_factory=list)
     screenshot: str = ""
     log: list[dict] = field(default_factory=list)
+    host: str = ""                    # the site it ended on (Adzuna links lead to many different sites)
+    login: bool = False               # that site wants you to sign in
 
 
 class Applier:
@@ -121,11 +123,31 @@ class Applier:
                 return len(flds) <= 3 and forms.find_consent(forms.buttons(fr)) is not None
             consent_ok = truthy(self.profile.answers.get("privacy_consent"))
             for step in range(12):
+                res.host = host(page.url)
+                if forms.host_in(res.host, self.cfg.get("apply.hand_only_hosts")):
+                    res.status = "by_hand"
+                    res.notes.append(f"{res.host} doesn't allow automated applications - apply there yourself")
+                    return res
+                if not seen_form and forms.is_closed(page):
+                    self._shot(page, out_dir / "form_filled.png")
+                    res.screenshot = str(out_dir / "form_filled.png")
+                    res.status = "closed"
+                    res.notes.append("the job has closed")
+                    return res
                 if forms.has_captcha(page):
                     res.notes.append("CAPTCHA on page - left for you")
                     unresolved.append("captcha")
                     break
+                if forms.signed_out(page):
+                    res.login = True
+                    res.notes.append("site asks you to log in (your session has expired)")
+                    unresolved.append("login")
+                    break
                 why = forms.blocked_reason(page)
+                if why and forms.HUMAN_RX.search(why):
+                    res.notes.append(f"{host(page.url)} asks you to prove you're human - left for you (CAPTCHA)")
+                    unresolved.append("captcha")
+                    break
                 if why:
                     res.notes.append(f"{host(page.url)} blocked the automated browser (\"{why[:90]}\"). "
                                      f"Sign in to it once with `jobapplier login https://{host(page.url)}`")
@@ -162,6 +184,7 @@ class Applier:
                         input("  Log in in the browser window, then press Enter here... ")
                         self._settle(page)
                         continue
+                    res.login = True
                     unresolved.append("login")
                     break
                 if forms.looks_like_application(fields):
@@ -252,7 +275,7 @@ class Applier:
                 if new_confirm:
                     res.status = "submitted"
                 elif page.locator("input[type=password]").count():
-                    res.status = "needs_manual"
+                    res.status, res.login, res.host = "needs_manual", True, host(page.url)
                     res.notes.append(f"{host(page.url)} asks you to sign in - run `jobapplier login` and sign in there once")
                 else:
                     res.status = "unconfirmed"

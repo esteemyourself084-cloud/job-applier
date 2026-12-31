@@ -53,7 +53,7 @@ def cmd_login(args):
     from .browser import launch
     cfg = Config.load(args.home)
     with launch(cfg, headless=False) as ctx:
-        for url in args.urls or ["https://www.linkedin.com/login", "https://secure.indeed.com/account/login"]:
+        for url in args.urls or ["https://www.reed.co.uk/"]:
             ctx.new_page().goto(url)
         input("Log in to each site in the browser window (tick 'keep me signed in' where offered), "
               "then press Enter HERE to save your sign-ins - don't close the browser window yourself... ")
@@ -239,6 +239,33 @@ def cmd_outreach(args):
         print(f"{left} more wait for tomorrow (daily cap outreach.daily_cap).")
 
 
+def cmd_todo(args):
+    from . import todo
+    app = _app(args)
+    path, n = todo.write(app, min_score=args.min_score, days=args.days)
+    print(f"{n} job(s) to finish by hand, best first: {path}")
+    if n and not args.no_open:
+        import webbrowser
+        webbrowser.open(path.as_uri())
+
+
+def cmd_done(args):
+    app = _app(args)
+    for jid in args.ids:
+        try:
+            if args.closed:
+                row = app.db.get(jid)
+                if not row:
+                    raise ValueError(f"no job with id {jid}")
+                app.db.set(row["id"], status="closed")
+                print(f"closed: {row['title']} @ {row['company']}")
+            else:
+                job = app.done_by_hand(jid)
+                print(f"applied: {job.title} @ {job.company}")
+        except ValueError as e:
+            print(f"  ! {e}")
+
+
 def cmd_doctor(args):
     """Check the model backend is ready."""
     from .llm import OllamaLLM, make_llm
@@ -341,6 +368,17 @@ def main(argv=None):
                    help="allow auto-submit on trusted ATS hosts when every check passes")
     s.add_argument("--headless", action="store_true")
     s.set_defaults(fn=cmd_apply)
+
+    s = sub.add_parser("todo", help="list the best jobs that need you to apply by hand, as a web page")
+    s.add_argument("--min-score", type=float, default=65)
+    s.add_argument("--days", type=int, default=14, help="only jobs found in the last this many days")
+    s.add_argument("--no-open", action="store_true", help="write the page without opening it")
+    s.set_defaults(fn=cmd_todo)
+
+    s = sub.add_parser("done", help="record job(s) you applied to by hand")
+    s.add_argument("ids", nargs="+")
+    s.add_argument("--closed", action="store_true", help="the job had closed, so you didn't apply")
+    s.set_defaults(fn=cmd_done)
 
     sub.add_parser("doctor", help="check the AI model (Ollama or Claude) and your files are ready").set_defaults(fn=cmd_doctor)
 
