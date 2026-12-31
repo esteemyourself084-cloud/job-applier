@@ -72,6 +72,18 @@ OTHER_PLACES = ["us", "usa", "u.s.", "united states", "america", "canada", "mexi
                 "san francisco", "toronto", "bangalore", "bengaluru", "sydney", "lisbon", "warsaw", "munich"]
 # Places abroad whose names contain a UK one ("York", "England", "Wales").
 NOT_UK = ["new york", "new england", "new south wales"]
+# US and Canadian towns share names with UK ones, so "Cambridge, MA" and "London, Ontario" are read as abroad.
+# New York and Washington are left out of the full names because adverts list them as cities: "London, New York".
+US_CODES = ("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND "
+            "OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC AB BC MB NB NS ON QC SK").split()
+US_NAMES = ["alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "florida",
+            "georgia", "hawaii", "idaho", "illinois", "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine",
+            "maryland", "massachusetts", "michigan", "minnesota", "mississippi", "missouri", "montana", "nebraska",
+            "nevada", "new hampshire", "new jersey", "new mexico", "north carolina", "north dakota", "ohio",
+            "oklahoma", "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota", "tennessee",
+            "texas", "utah", "vermont", "virginia", "west virginia", "wisconsin", "wyoming", "ontario",
+            "british columbia", "alberta", "quebec", "nova scotia", "usa", "us", "united states"]
+US_TOWN = re.compile(r"[^,;/|()]+,\s*(?:(?:" + "|".join(US_CODES) + r")|(?i:" + "|".join(US_NAMES) + r"))(?![A-Za-z])")
 GROUPS = {
     "gulf": ["Saudi Arabia", "United Arab Emirates", "Qatar", "Kuwait", "Bahrain", "Oman"],
     "middle-east": ["Saudi Arabia", "United Arab Emirates", "Qatar", "Kuwait", "Bahrain", "Oman", "Egypt", "Jordan",
@@ -96,12 +108,12 @@ def _has(text: str, word: str) -> bool:
 def countries_in(location: str) -> list[str]:
     t = (location or "").lower()
     found = [c for c, words in COUNTRIES.items() if _has(t, c.lower()) or any(_has(t, w) for w in words)]
-    uk_text = t
+    uk_text = US_TOWN.sub(" ", location or "").lower()
     for place in NOT_UK:
         uk_text = uk_text.replace(place, " ")
     if any(_has(uk_text, w) for w in UK_WORDS + UK_CITIES):
         found.append("United Kingdom")
-    if any(_has(t, w) for w in OTHER_PLACES + NOT_UK):
+    if any(_has(t, w) for w in OTHER_PLACES + NOT_UK) or US_TOWN.search(location or ""):
         found.append("Other")
     return found
 

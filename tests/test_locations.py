@@ -1,3 +1,5 @@
+import pytest
+
 from jobapplier.locations import check, countries_in, parse_salary, rule_for
 from jobapplier.models import Job
 from jobapplier.profile import Profile
@@ -60,3 +62,16 @@ def test_answers_by_country():
     sa = p.for_job(J("Jeddah, Saudi Arabia")).answers
     assert sa["requires_sponsorship"] == "Yes" and sa["right_to_work"] == "No"
     assert p.for_job(J("Remote")).answers["right_to_work"] == "Yes"
+
+
+@pytest.mark.parametrize("location, uk", [
+    ("Cambridge, MA", False), ("Cambridge, MA USA", False), ("Cambridge, Massachusetts, United States", False),
+    ("Birmingham, AL", False), ("Manchester, NH", False), ("London, Ontario", False),
+    ("New York, NY; Stamford, CT", False), ("Boston, MA; Remote-Friendly", False),
+    ("Cambridge, UK", True), ("Cambridge", True), ("London, New York", True), ("Cambridge, MA / London", True),
+    ("London, England", True), ("Reading/Hybrid", True),
+])
+def test_towns_abroad_that_share_a_uk_name(location, uk):
+    assert ("United Kingdom" in countries_in(location)) is uk
+    if not uk:
+        assert "Other" in countries_in(location)
