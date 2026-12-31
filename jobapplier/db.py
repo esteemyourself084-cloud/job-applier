@@ -84,6 +84,9 @@ class DB:
             (job_id, now(), today(), mode, result, notes, screenshot))
         self.con.commit()
 
+    def attempts(self, job_id: str) -> int:
+        return self.con.execute("SELECT COUNT(*) FROM applications WHERE job_id=?", (job_id,)).fetchone()[0]
+
     def submitted_today(self) -> int:
         return self.con.execute(
             "SELECT COUNT(*) FROM applications WHERE day=? AND result IN ('submitted','submitted_by_user')",

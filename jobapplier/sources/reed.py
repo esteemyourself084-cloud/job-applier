@@ -21,9 +21,12 @@ def _auth():
 def fetch(cfg, http) -> list[Job]:
     s = cfg.get("search")
     jobs = []
-    for q in s.get("queries", []):
+    national = int(s.get("national_min_salary") or 0)
+    for q, national_pass in [(q, n) for q in s.get("queries", []) for n in ([False, True] if national else [False])]:
         params = {"keywords": q, "resultsToTake": 100}
-        if s.get("location"):
+        if national_pass:
+            params["minimumSalary"] = national
+        elif s.get("location"):
             params["locationName"] = s["location"]
             params["distanceFromLocation"] = int(s.get("distance_miles", 20))
         data = http.get(f"{BASE}/search", params=params, auth=_auth()).json()

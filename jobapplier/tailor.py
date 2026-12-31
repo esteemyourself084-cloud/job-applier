@@ -51,8 +51,19 @@ USER = """MASTER CV (JSON):
 TARGET JOB:
 {job}
 
+Work in this order:
+1. List the job's requirements (must-haves first, then nice-to-haves), using the advert's own wording.
+2. For each requirement, find the strongest TRUE evidence in the master CV (a bullet, project,
+   skill, qualification or extra fact), or mark it as a gap.
+3. Build the CV around that map: put the bullets that prove must-haves first in each role,
+   reword them with the advert's terminology where the CV genuinely supports it, put matching
+   skills first, and pick the projects that cover the most requirements.
+4. The summary and cover letter must speak directly to the top 3-4 requirements this candidate
+   can evidence, name the company and role, and mention the specific proof. Never mention gaps.
+
 Return JSON exactly in this shape:
 {{
+  "requirements": [{{"requirement": "...", "must_have": true|false, "evidence": "<what in the CV proves it, or empty if gap>"}}],
   "headline": "<short professional headline the candidate can truthfully claim>",
   "summary": "<2-3 sentences>",
   "experience": [{{"id": "<master experience id>", "bullets": [{{"text": "...", "source": <index of the master bullet it is based on>}}]}}],
@@ -137,7 +148,10 @@ def _bullets(raw_bullets, master_bullets, profile, report, where, max_n):
 
 def build_cv(raw: dict, profile: Profile, cfg) -> tuple[dict, dict]:
     master = profile.cv
+    reqs = [r for r in raw.get("requirements", []) or [] if isinstance(r, dict) and r.get("requirement")]
     report = {"replaced_bullets": [], "dropped_skills": [], "warnings": [],
+              "requirements": [{"requirement": str(r["requirement"]), "must_have": bool(r.get("must_have")),
+                                "covered": bool(str(r.get("evidence") or "").strip())} for r in reqs],
               "keywords_covered": [str(x) for x in raw.get("keywords_covered", []) or []],
               "gaps": [str(x) for x in raw.get("gaps", []) or []]}
     max_b = int(cfg.get("tailoring.max_bullets_per_role", 5))
@@ -200,7 +214,7 @@ def tailor(job: Job, profile: Profile, llm, cfg) -> Tailored:
     raw = llm.json(SYSTEM, USER.format(
         cv=profile.compact(), job=job.as_prompt(),
         max_bullets=cfg.get("tailoring.max_bullets_per_role", 5),
-        max_projects=cfg.get("tailoring.max_projects", 3), letter_words=300), max_tokens=6000)
+        max_projects=cfg.get("tailoring.max_projects", 3), letter_words=300), max_tokens=8000)
     if not isinstance(raw, dict):
         raw = {}
     cv, report = build_cv(raw, profile, cfg)

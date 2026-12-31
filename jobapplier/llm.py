@@ -85,3 +85,70 @@ class FakeLLM:
 
     def json(self, system, user, max_tokens=None):
         return extract_json(self.text(system, user))
+
+
+class OllamaLLM:
+    """Local model via Ollama (https://ollama.com): free, runs on your own computer.
+    Same .text() / .json() interface as LLM."""
+
+    def __init__(self, model: str = "gemma4:12b", url: str = "http://localhost:11434",
+                 num_ctx: int = 16384, max_tokens: int = 4096, temperature: float = 0.3, session=None,
+                 think: bool = False):
+        self.model, self.url, self.think = model, url.rstrip("/"), think
+        self.num_ctx, self.max_tokens, self.temperature = num_ctx, max_tokens, temperature
+        if session is None:
+            import requests
+            session = requests.Session()
+            session.trust_env = False  # localhost: never go through a proxy
+        self.session = session
+
+    def _chat(self, system: str, user: str, max_tokens: int | None, as_json: bool) -> str:
+        body = {"model": self.model, "stream": False,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                "options": {"num_ctx": self.num_ctx, "num_predict": max_tokens or self.max_tokens,
+                            "temperature": self.temperature}}
+        if as_json:
+            body["format"] = "json"
+        if self.think is not None:
+            body["think"] = self.think  # thinking models (Gemma 4, Qwen 3.x): off = faster, clean JSON
+        try:
+            r = self.session.post(f"{self.url}/api/chat", json=body, timeout=1800)
+            if r.status_code == 400 and "think" in r.text.lower():  # model/older Ollama without thinking
+                body.pop("think", None)
+                self.think = None
+                r = self.session.post(f"{self.url}/api/chat", json=body, timeout=1800)
+        except Exception as e:
+            raise LLMError(f"Can't reach Ollama at {self.url} - is it running? (`ollama serve`) [{e}]")
+        if r.status_code == 404 and "not found" in r.text.lower():
+            raise LLMError(f"Ollama model '{self.model}' isn't downloaded. Run: ollama pull {self.model}")
+        if r.status_code >= 400:
+            raise LLMError(f"Ollama error {r.status_code}: {r.text[:300]}")
+        text = (r.json().get("message") or {}).get("content", "")
+        return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+
+    def text(self, system: str, user: str, max_tokens: int | None = None) -> str:
+        return self._chat(system, user, max_tokens, as_json=False)
+
+    def json(self, system: str, user: str, max_tokens: int | None = None) -> Any:
+        sys2 = system + "\n\nRespond with a single valid JSON value and nothing else."
+        try:
+            return extract_json(self._chat(sys2, user, max_tokens, as_json=True))
+        except LLMError as e:
+            if "Ollama" in str(e):
+                raise
+            return extract_json(self._chat(sys2, user + "\n\nReply with valid JSON only.", max_tokens, as_json=True))
+
+    def models(self) -> list[str]:
+        r = self.session.get(f"{self.url}/api/tags", timeout=10)
+        return [m.get("name", "") for m in r.json().get("models", [])]
+
+
+def make_llm(cfg):
+    """Pick the model backend from config [llm] provider = "ollama" | "anthropic"."""
+    provider = (cfg.get("llm.provider") or "anthropic").lower()
+    if provider == "ollama":
+        return OllamaLLM(model=cfg.get("llm.model") or "gemma4:12b", think=bool(cfg.get("llm.think", False)),
+                         url=cfg.get("llm.ollama_url") or "http://localhost:11434",
+                         num_ctx=int(cfg.get("llm.num_ctx") or 16384),
+                         max_tokens=int(cfg.get("llm.max_tokens") or 4096))
+    return LLM(cfg.get("llm.model") or "claude-sonnet-5-5", max_tokens=int(cfg.get("llm.max_tokens") or 4096))

@@ -9,15 +9,27 @@ from .profile import Profile
 
 TEXT_KINDS = {"text", "email", "tel", "url", "number", "textarea", "date", ""}
 
-EEO = re.compile(r"gender|\bsex\b|race|racial|ethnic|disab|veteran|sexual orientation|religio|belief|"
-                 r"transgender|trans\b|pronoun|marital|neurodiver|caring responsibilit|socio-?economic", re.I)
-OTHER_SENSITIVE = re.compile(r"criminal|convict|offen[cs]e|date of birth|\bdob\b|nationality|caste|"
+# Diversity / monitoring questions -> answers.json key "eeo_<name>"
+EEO_KEYS = [
+    ("sexual_orientation", r"sexual orientation"),
+    ("gender", r"gender|\bsex\b|transgender|\btrans\b|pronoun"),
+    ("ethnicity", r"\brace\b|racial|ethnic"),
+    ("disability", r"disab|neurodiver"),
+    ("veteran", r"veteran|armed forces|military|served in the"),
+    ("religion", r"religio|belief"),
+    ("marital_status", r"marital"),
+    ("caring", r"caring responsibilit"),
+    ("socioeconomic", r"socio-?economic"),
+]
+EEO = re.compile("|".join(rx for _, rx in EEO_KEYS), re.I)
+OTHER_SENSITIVE = re.compile(r"criminal|convict|offen[cs]e|nationality|caste|"
                              r"immigration|health condition|medical", re.I)
 DECLINE = re.compile(r"prefer not|decline|do not wish|don't wish|rather not|not to (say|disclose|answer)|"
                      r"choose not|not specified|i don.t want", re.I)
 
 # (answers.json key, label regex). Order matters.
 ANSWER_KEYS = [
+    ("date_of_birth", r"date of birth|\bdob\b|birth ?date"),
     ("requires_sponsorship", r"sponsor|\bvisa\b"),
     ("right_to_work", r"(right|eligib|authori[sz]|permit|legally|entitled|allowed).{0,40}\bwork|work.{0,25}(permit|authori[sz])"),
     ("criminal_convictions", r"criminal|convict|unspent|offen[cs]e"),
@@ -77,6 +89,10 @@ def best_option(options: list[dict], value) -> int | None:
         for i, l in enumerate(labels):
             if re.match(rf"^{want}\b", l):
                 return i
+        if want == "no":  # e.g. "I am not a protected veteran", "I don't have a disability"
+            for i, l in enumerate(labels):
+                if re.search(r"\bnot\b|\bno\b|n't|\bnever\b|\bnone\b", l) and not DECLINE.search(l):
+                    return i
     for i, l in enumerate(labels):
         if len(l) >= 3 and norm(options[i].get("value")) and (v in l or l in v):
             return i
@@ -114,13 +130,18 @@ def plan_rule(f: dict, profile: Profile, files: dict, letter: str, eeo_policy: s
         return {"action": "skip", "reason": "already filled"}
 
     if EEO.search(label):
+        key = next(k for k, rx in EEO_KEYS if re.search(rx, label, re.I))
+        saved = a.get(f"eeo_{key}")
+        if saved not in (None, ""):
+            if f.get("options"):
+                if best_option(f["options"], saved) is not None:
+                    return {"action": "choose", "value": saved, "source": "answers"}
+            else:
+                return {"action": "fill", "value": saved, "source": "answers"}
         if eeo_policy == "decline" and f.get("options"):
             for i, o in enumerate(f["options"]):
                 if DECLINE.search(o.get("label", "")):
                     return {"action": "choose", "value": o.get("label"), "index": i, "source": "eeo_policy"}
-        key = "eeo_" + re.sub(r"\W+", "_", EEO.search(label).group().lower()).strip("_")
-        if key in a:
-            return {"action": "choose" if f.get("options") else "fill", "value": a[key], "source": "answers"}
         return {"action": "ask"} if f.get("required") else {"action": "skip", "reason": "optional demographic question"}
 
     for key, rx in ANSWER_KEYS:
@@ -134,6 +155,13 @@ def plan_rule(f: dict, profile: Profile, files: dict, letter: str, eeo_policy: s
 
     if OTHER_SENSITIVE.search(label):
         return {"action": "ask"} if f.get("required") else {"action": "skip", "reason": "sensitive, optional"}
+
+    if kind == "select" and f.get("required"):
+        real = [i for i, o in enumerate(f.get("options", [])) if norm(o.get("value")) and
+                not re.match(r"^\W*(select|choose|please|--|pick)", norm(o.get("label")))]
+        if len(real) == 1:
+            return {"action": "choose", "value": f["options"][real[0]].get("label"), "index": real[0],
+                    "source": "only option"}
 
     if kind in TEXT_KINDS or kind == "select":
         for rx, getter in CONTACT:

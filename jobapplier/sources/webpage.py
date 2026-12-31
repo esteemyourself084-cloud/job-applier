@@ -99,7 +99,9 @@ def parse_html(html: str, url: str) -> Job:
         m = soup.find("meta", attrs={"property": prop}) or soup.find("meta", attrs={"name": prop})
         return (m.get("content") or "").strip() if m else ""
     title = meta("og:title") or (soup.title.get_text(strip=True) if soup.title else "")
-    main = soup.find("main") or soup.find("article") or soup.body or soup
+    main = (soup.select_one(".jv-job-detail-description, .job-description, #job-description, "
+                            "[class*='jobDescription'], [data-automation-id='jobPostingDescription']")
+            or soup.find("main") or soup.find("article") or soup.body or soup)
     return Job(source=NAME, external_id=url, url=url, apply_url=url, title=title,
                company=meta("og:site_name") or host(url),
                description=html_to_text(str(main))[:15000])

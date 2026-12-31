@@ -1,7 +1,8 @@
 # Job Applier
 
 Finds jobs, scores each one against your CV, writes a tailored CV and cover letter for
-every good match using Claude, then opens the application in your browser and fills it in.
+every good match using an AI model, then opens the application in your browser and fills it in.
+The AI runs **free on your own computer with Ollama** (default), or on the Claude API.
 
 ```
 fetch / add  ──►  match  ──►  tailor  ──►  review  ──►  apply
@@ -16,7 +17,7 @@ fetch / add  ──►  match  ──►  tailor  ──►  review  ──►  
 |---|---|---|
 | **Adzuna API** | `fetch` | Free key. Aggregates most UK boards, including many Indeed/Totaljobs/CV-Library listings |
 | **Reed API** | `fetch` | Free key. Full descriptions |
-| **Greenhouse / Lever boards** | `fetch` | List the companies you want in `config.toml`. No key needed |
+| **Company boards: Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Jobvite** | `fetch` | List the companies you want in `config.toml`, e.g. CDW on Jobvite. No key needed |
 | **LinkedIn, Indeed, any careers page** | `add <url>` | Reads the page's JobPosting data; falls back to your logged-in browser |
 
 **Why LinkedIn and Indeed are added by URL and not crawled:** both ban bots that crawl
@@ -37,8 +38,10 @@ python -m venv .venv
 pip install -e .
 playwright install chromium            # or keep browser.channel = "chrome" to use installed Chrome
 
-# API keys (Windows PowerShell: $env:ANTHROPIC_API_KEY="sk-...")
-export ANTHROPIC_API_KEY=sk-ant-...
+# Free local AI: install Ollama from https://ollama.com, then download a model:
+ollama pull gemma4:12b                        # see "Choosing a model" below
+
+# Optional job-search API keys (Windows PowerShell: $env:REED_API_KEY="...")
 export ADZUNA_APP_ID=... ADZUNA_APP_KEY=...   # optional, https://developer.adzuna.com
 export REED_API_KEY=...                       # optional, https://www.reed.co.uk/developers/jobseeker
 
@@ -54,7 +57,26 @@ Then fill in three files:
    salary…). Leave a value blank to be asked each time.
 3. **`config.toml`**: search terms, location, score threshold, daily cap, apply mode.
 
-Run `jobapplier login` once to sign in to LinkedIn and Indeed in the tool's browser profile.
+Run `jobapplier doctor` to check the AI model and your files are ready, then
+`jobapplier login` once to sign in to LinkedIn and Indeed in the tool's browser profile.
+
+## Choosing a model
+
+Set `[llm]` in `config.toml`. Pick the biggest model your computer's memory can hold
+(graphics card memory, or RAM on a Mac or a laptop without a graphics card):
+
+| Memory | Model | Download |
+|---|---|---|
+| 8 GB | `gemma4:e2b` | ~4–7 GB |
+| 12–16 GB | `gemma4:12b` (default) or `qwen3.5:9b` | ~7–8 GB |
+| 24 GB+ | `gemma4:31b` (best writing) or `qwen3.6:27b` | ~17–20 GB |
+
+On a laptop without a graphics card, expect a few minutes per job. Leave autopilot running.
+If you run out of memory, lower `num_ctx` to 8192. Thinking mode is off (`think = false`)
+because it's slower and adds extra text around the JSON the tool needs.
+
+To use Claude instead: `provider = "anthropic"`, `model = "claude-sonnet-5-5"`, and set
+`ANTHROPIC_API_KEY`. The writing is better, and it costs roughly $0.10 per application.
 
 ## Autopilot (no review)
 
@@ -110,6 +132,13 @@ field and where its answer came from.
 
 ## Safety checks
 
+**Tailored to each job.** For every job the model first lists the advert's requirements
+(must-haves, then nice-to-haves) and finds the true evidence for each one in your master
+CV. It then puts the bullets that prove the must-haves first, reuses the advert's own wording
+where your CV supports it, orders your skills to match, picks the most relevant projects, and
+writes a summary and cover letter around the top requirements you can prove. `review` shows
+how many requirements are covered.
+
 **No invented content.** The model never writes the CV's structure. Employers, job titles,
 dates, education and contact details are always copied from `cv.master.json`. Each bullet,
 summary and skill the model writes is then checked against the master CV:
@@ -137,6 +166,19 @@ check and submit. The tool only submits on its own when **all** of these hold:
 
 **Other limits:** a daily cap, a random 30–90 s pause between submissions, duplicate
 detection across sources, and CAPTCHAs are always left for you to solve.
+
+## Job tracker (optional)
+
+To record every application in a job tracker web app, set its address in `config.toml`:
+
+```toml
+[tracker]
+url = "http://192.168.56.11/add"
+```
+
+After each successful application the tool sends a form POST with `company` and `role`.
+If the tracker can't be reached, it prints a message and carries on. Jobs you mark with
+`set-status` aren't sent.
 
 ## Job statuses
 
