@@ -403,6 +403,26 @@ def test_autopilot_with_fixed_cvs_uses_no_ai_for_cvs(server, workspace):
     assert SUBMISSIONS[-1]["resume"]["filename"] == "Sam_Example_CV.pdf"
 
 
+def test_ready_made_cv_is_sent_as_it_is(server, workspace):
+    import json
+    SUBMISSIONS.clear()
+    app = make_app(workspace, allow_generated=True)
+    app.cfg.set("cv.mode", "fixed")
+    app.cfg.set("sources.adzuna.enabled", False)
+    app.cfg.set("sources.reed.enabled", False)
+    mine = b"%PDF-1.4 my own finished CV"
+    (app.cfg.home / "My_CV.pdf").write_bytes(mine)
+    app.cfg.set("cv.file", "My_CV.pdf")
+    (app.cfg.home / "cv.variants.json").write_text(json.dumps({"variants": [
+        {"name": "DevOps", "match_titles": [], "letter": "Dear Hiring Manager, re {title}. {name}"}]}))
+    app.add_text("Automate Linux with Terraform on AWS. " * 30, "DevOps Engineer", "Co",
+                 url=server + "/job/77", location="Peterborough")
+    s = app.autopilot([], delay=lambda cfg: None)
+    assert len(s["submitted"]) == 1, s
+    assert SUBMISSIONS[-1]["resume"]["filename"] == "Sam_Example_CV.pdf"
+    assert SUBMISSIONS[-1]["resume"]["size"] == len(mine)  # the file itself, not a rebuilt one
+
+
 def test_closed_advert_landing_on_other_jobs_is_not_applied(server, workspace):
     """A closed advert redirected to a list of other jobs: the one-click window there is
     for someone else's job, so nothing may be sent."""

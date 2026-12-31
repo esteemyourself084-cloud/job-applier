@@ -249,6 +249,14 @@ def cmd_todo(args):
         webbrowser.open(path.as_uri())
 
 
+def cmd_tracker(args):
+    app = _app(args)
+    if not app.cfg.get("tracker.url"):
+        sys.exit("No job tracker set: add its address under [tracker] in config.toml.")
+    if app.sync_tracker() == 0:
+        print("The job tracker is up to date.")
+
+
 def cmd_done(args):
     app = _app(args)
     for jid in args.ids:
@@ -374,6 +382,9 @@ def main(argv=None):
     s.add_argument("--days", type=int, default=14, help="only jobs found in the last this many days")
     s.add_argument("--no-open", action="store_true", help="write the page without opening it")
     s.set_defaults(fn=cmd_todo)
+
+    sub.add_parser("tracker", help="send the job tracker any applications it missed while it was off"
+                   ).set_defaults(fn=cmd_tracker)
 
     s = sub.add_parser("done", help="record job(s) you applied to by hand")
     s.add_argument("ids", nargs="+")

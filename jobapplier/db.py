@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS applications (
   id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT, at TEXT, day TEXT,
   mode TEXT, result TEXT, notes TEXT, screenshot TEXT
 );
+CREATE TABLE IF NOT EXISTS tracker_queue (  -- applications the job tracker hasn't received yet
+  id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT UNIQUE, company TEXT, role TEXT
+);
 """
 
 

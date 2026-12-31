@@ -110,5 +110,10 @@ max_tokens = 4096
 ollama_url = "http://localhost:11434"
 num_ctx = 16384                  # context size for Ollama; lower to 8192 if your computer runs out of memory
 
+# To attach one finished CV of your own to every application, exactly as it is:
+# [cv]
+# mode = "fixed"
+# file = "My_CV.pdf"
+
 [tracker]
 url = ""   # optional: POST company and role here after each application, e.g. "http://192.168.56.11/add"

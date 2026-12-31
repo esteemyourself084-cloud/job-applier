@@ -84,6 +84,29 @@ def test_tracker_down_does_not_break_applying(workspace, monkeypatch, tracker):
     assert any("Could not update the job tracker" in m for m in messages)
 
 
+def test_applications_sent_while_tracker_was_off_arrive_later(workspace, monkeypatch, tracker):
+    url, received = tracker
+    workspace.set("tracker.url", "http://127.0.0.1:1/add")
+    apply_with(workspace, monkeypatch, "submitted")
+    app = App(workspace, llm=object(), echo=lambda *a: None)   # a later run
+    by_hand = app.add_text("desc", "Service Desk", "Other Co")
+    app.done_by_hand(by_hand.id)
+    assert received == [] and app.sync_tracker() == 2
+    workspace.set("tracker.url", url)
+    assert app.sync_tracker() == 0 and app.sync_tracker() == 0
+    assert [r["role"] for r in received] == ["DevOps & Cloud Engineer", "Service Desk"]
+
+
+def test_old_applications_are_not_sent(workspace, tracker):
+    """Applications from before the queue existed are copied into the tracker separately."""
+    url, received = tracker
+    workspace.set("tracker.url", url)
+    app = App(workspace, llm=object(), echo=lambda *a: None)
+    job = app.add_text("desc", "Old job", "Old Co")
+    app.db.log_application(job.id, "auto", "submitted")
+    assert app.sync_tracker() == 0 and received == []
+
+
 def test_off_by_default(workspace, monkeypatch):
     status, messages = apply_with(workspace, monkeypatch, "submitted")
     assert status == "applied"

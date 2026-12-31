@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 from . import forms, matcher, render, sources, tailor
@@ -206,8 +207,15 @@ class App:
         d = Path(row["out_dir"]) if row["out_dir"] else self.job_dir(job)
         d.mkdir(parents=True, exist_ok=True)
         stem = render.file_stem(self.profile.name)
-        render.cv_pdf(t.cv, d / f"{stem}_CV.pdf")
-        render.cv_docx(t.cv, d / f"{stem}_CV.docx")
+        ready = self.ready_made_cv()
+        if ready:  # your own finished CV, sent exactly as it is
+            shutil.copyfile(ready["pdf"], d / f"{stem}_CV.pdf")
+            (d / f"{stem}_CV.docx").unlink(missing_ok=True)
+            if ready.get("docx"):
+                shutil.copyfile(ready["docx"], d / f"{stem}_CV.docx")
+        else:
+            render.cv_pdf(t.cv, d / f"{stem}_CV.pdf")
+            render.cv_docx(t.cv, d / f"{stem}_CV.docx")
         if t.letter:
             render.letter_pdf(t.letter, t.cv["basics"], d / f"{stem}_Cover_Letter.pdf")
             (d / "cover_letter.txt").write_text(t.letter, "utf-8")
@@ -215,6 +223,20 @@ class App:
         (d / "job.txt").write_text(job.as_prompt(100000), "utf-8")
         self.db.set(job.id, status="tailored", out_dir=str(d), tailoring=t.report)
         return d
+
+    def ready_made_cv(self) -> dict | None:
+        """[cv] file = "My_CV.pdf" (and file_docx = "My_CV.docx"): attach this finished
+        CV to every application instead of building one. Paths are relative to your
+        job-search folder unless they are absolute."""
+        out = {}
+        for key, name in (("pdf", "cv.file"), ("docx", "cv.file_docx")):
+            v = self.cfg.get(name)
+            if v:
+                f = Path(v).expanduser()
+                f = f if f.is_absolute() else self.cfg.home / f
+                if f.exists():
+                    out[key] = f
+        return out if "pdf" in out else None
 
     def files_for(self, row) -> tuple[dict, str]:
         d = Path(row["out_dir"])
@@ -275,6 +297,9 @@ class App:
                 sources = [self.cfg.cv_path]
                 if self.cfg.get("cv.mode", "tailored") == "fixed":  # cheap to rebuild, so any settings change counts
                     sources += [self.cfg.home / "cv.variants.json", self.cfg.home / "config.toml"]
+                ready = self.ready_made_cv()
+                if ready:
+                    sources += list(ready.values())
                 for src in sources:
                     if src.exists() and src.stat().st_mtime > cv_pdf.stat().st_mtime:
                         files_ready = False
@@ -310,6 +335,7 @@ class App:
 
         # 1. jobs already scored, tailored or approved in earlier runs (including ones that
         #    pass now because the threshold or deal-breaker rules changed)
+        self.sync_tracker()   # applications sent while the job tracker was off
         self.repair_false_submissions()
         self.redecide()
         for row in self.db.list(["approved", "tailored", "matched"]):
@@ -393,13 +419,30 @@ class App:
         return job
 
     def notify_tracker(self, job: Job) -> None:
-        url = self.cfg.get("tracker.url")
-        if not url:
+        """Queue this application for the job tracker, then send whatever is waiting."""
+        if not self.cfg.get("tracker.url"):
             return
+        self.db.con.execute("INSERT OR IGNORE INTO tracker_queue (job_id, company, role) VALUES (?,?,?)",
+                            (job.id, job.company, job.title))
+        self.db.con.commit()
+        self.sync_tracker()
+
+    def sync_tracker(self) -> int:
+        """Send waiting applications to the job tracker, oldest first. They stay queued
+        until it accepts them, so nothing is lost while it's off. Returns how many still wait."""
+        url = self.cfg.get("tracker.url")
+        rows = self.db.con.execute("SELECT * FROM tracker_queue ORDER BY id").fetchall()
+        if not url or not rows:
+            return len(rows)
         import requests
-        try:
-            r = requests.post(url, data={"company": job.company, "role": job.title}, timeout=5)
-            r.raise_for_status()
-            self.echo(f"Added to job tracker: {job.title} @ {job.company}")
-        except requests.RequestException as e:
-            self.echo(f"Could not update the job tracker: {e}")
+        for n, r in enumerate(rows):
+            try:
+                requests.post(url, data={"company": r["company"], "role": r["role"]}, timeout=5).raise_for_status()
+            except requests.RequestException as e:
+                left = len(rows) - n
+                self.echo(f"Could not update the job tracker: {e}\n{left} application(s) saved to send when it's back on")
+                return left
+            self.db.con.execute("DELETE FROM tracker_queue WHERE id=?", (r["id"],))
+            self.db.con.commit()
+            self.echo(f"Added to job tracker: {r['role']} @ {r['company']}")
+        return 0
