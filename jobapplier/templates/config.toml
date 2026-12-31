@@ -1,5 +1,5 @@
 # Job Applier configuration. API keys go in environment variables, not here:
-#   ANTHROPIC_API_KEY   (required - tailoring/matching)   https://console.anthropic.com
+#   ANTHROPIC_API_KEY   (only if [llm] provider = "anthropic")   https://console.anthropic.com
 #   ADZUNA_APP_ID / ADZUNA_APP_KEY  (optional, free)      https://developer.adzuna.com
 #   REED_API_KEY        (optional, free)                   https://www.reed.co.uk/developers/jobseeker
 
@@ -11,6 +11,21 @@ max_age_days = 14
 exclude_title_keywords = ["principal", "head of", "director", "lead"]
 # For company boards (Greenhouse/Lever) which list every role worldwide:
 allowed_locations = ["Peterborough", "Cambridge", "London", "Remote", "United Kingdom", "UK"]
+
+# Where you'll work and the minimum pay for each place (first matching rule wins; anything else is skipped).
+# Places: town/country names, or the groups "uk", "remote-uk", "remote", "gulf", "middle-east".
+[[location_rules]]
+name = "Peterborough or remote"
+places = ["Peterborough", "remote-uk"]
+min_salary_gbp = 0
+
+[[location_rules]]
+name = "rest of the UK"
+places = ["uk"]
+min_salary_gbp = 40000
+
+[salary]
+unknown = "allow"   # "allow": apply when an advert states no pay (scoring still rejects clearly low pay); "skip": never
 
 [preferences]
 target_roles = ["DevOps Engineer", "Cloud Engineer", "Platform Engineer"]
@@ -25,11 +40,30 @@ country = "gb"
 [sources.reed]
 enabled = true
 
+# Company job boards. Each entry is a name from the board's URL, or a table with its own filters:
+#   { name = "cdw", locations = ["Peterborough"], all_titles = true }
+# all_titles = every role at that company in those locations (poor fits are still skipped by scoring)
+# titles = ["tech support"] adds title searches for that company only
 [sources.greenhouse]
-boards = []        # e.g. ["monzo", "deliveroo"] from boards.greenhouse.io/<board>
+boards = []        # boards.greenhouse.io/<board>   e.g. ["monzo", { name = "riskledger", region = "eu" }]
 
 [sources.lever]
-companies = []     # e.g. ["acme"] from jobs.lever.co/<company>
+companies = []     # jobs.lever.co/<company>
+
+[sources.ashby]
+boards = []        # jobs.ashbyhq.com/<board>
+
+[sources.workable]
+boards = []        # apply.workable.com/<account>
+
+[sources.smartrecruiters]
+boards = []        # jobs.smartrecruiters.com/<Company>   e.g. [{ name = "Version1", country = "gb" }]
+
+[sources.recruitee]
+boards = []        # <company>.recruitee.com
+
+[sources.jobvite]
+boards = []        # jobs.jobvite.com/<company>   e.g. [{ name = "cdw", locations = ["Peterborough"], all_titles = true }]
 
 [matching]
 min_score = 65     # jobs below this are skipped automatically
@@ -46,20 +80,40 @@ mode = "auto"
 auto_approve_min_score = 70   # only jobs scoring at least this are applied to automatically
 daily_cap = 10
 delay_seconds = [30, 90]
-# "*" = submit on any site, including LinkedIn Easy Apply and Indeed Apply.
-# LinkedIn and Indeed ban automated applying in their terms and can restrict your account.
+# "*" = submit on any site except hand_only_hosts.
 # For lower risk, list only ATS hosts, e.g. ["boards.greenhouse.io", "jobs.lever.co", "jobs.ashbyhq.com"]
 auto_submit_hosts = ["*"]
+# These sites ban or block automated applying and can close your account, so the tool never fills
+# in their forms. Their jobs go on your `jobapplier todo` list for you to do yourself.
+hand_only_hosts = ["totaljobs.com", "cwjobs.co.uk", "jobsite.co.uk", "caterer.com", "nijobs.com",
+                   "cv-library.co.uk", "linkedin.com", "indeed.com", "indeed.co.uk"]
 allow_generated_answers_in_auto = true   # submit AI-written answers to open questions without review
 eeo_policy = "decline"   # choose "Prefer not to say" on optional diversity questions
 
 [browser]
 headless = false
-profile_dir = ".browser-profile"   # log in to LinkedIn/Indeed here once: `jobapplier login`
+profile_dir = ".browser-profile"   # log in to Reed here once: `jobapplier login`
 channel = "chrome"                 # use installed Google Chrome; "" = Playwright Chromium
 executable_path = ""
 no_sandbox = false
 
 [llm]
-model = "claude-sonnet-5-5"
+# "ollama" = free local model on your computer (install https://ollama.com, then `ollama pull gemma4:12b`)
+# "anthropic" = Claude API (better writing, costs a little per job, needs ANTHROPIC_API_KEY)
+provider = "ollama"
+# Pick by your computer's memory (graphics card VRAM, or RAM on a Mac / CPU-only laptop):
+#   8 GB  -> "gemma4:e2b"      16 GB -> "gemma4:12b" (default)      24 GB+ -> "gemma4:31b" (best writing)
+#   Alternatives: "qwen3.5:9b" (16 GB), "qwen3.6:27b" (24 GB).   Claude: "claude-sonnet-5-5"
+model = "gemma4:12b"
+think = false                    # thinking mode off: much faster, and replies stay clean JSON
 max_tokens = 4096
+ollama_url = "http://localhost:11434"
+num_ctx = 16384                  # context size for Ollama; lower to 8192 if your computer runs out of memory
+
+# To attach one finished CV of your own to every application, exactly as it is:
+# [cv]
+# mode = "fixed"
+# file = "My_CV.pdf"
+
+[tracker]
+url = ""   # optional: POST company and role here after each application, e.g. "http://192.168.56.11/add"

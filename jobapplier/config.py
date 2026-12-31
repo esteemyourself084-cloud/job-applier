@@ -27,6 +27,11 @@ DEFAULTS = {
         "reed": {"enabled": True},
         "greenhouse": {"boards": []},
         "lever": {"companies": []},
+        "ashby": {"boards": []},
+        "workable": {"boards": []},
+        "smartrecruiters": {"boards": []},
+        "jobvite": {"boards": []},
+        "recruitee": {"boards": []},
     },
     "matching": {"min_score": 65},
     "tailoring": {"max_bullets_per_role": 5, "max_projects": 3, "cover_letter": True},
@@ -37,6 +42,10 @@ DEFAULTS = {
         "delay_seconds": [30, 90],
         "auto_submit_hosts": ["boards.greenhouse.io", "job-boards.greenhouse.io",
                               "jobs.lever.co", "jobs.ashbyhq.com", "apply.workable.com"],
+        # Sites that ban automated applying or block it. The tool never fills these in; it
+        # puts their jobs on your `jobapplier todo` list instead.
+        "hand_only_hosts": ["totaljobs.com", "cwjobs.co.uk", "jobsite.co.uk", "caterer.com", "nijobs.com",
+                            "cv-library.co.uk", "linkedin.com", "indeed.com", "indeed.co.uk"],
         "allow_generated_answers_in_auto": False,
         "eeo_policy": "decline",   # decline = pick "prefer not to say" where offered
     },
@@ -47,7 +56,9 @@ DEFAULTS = {
         "executable_path": "",
         "no_sandbox": False,
     },
-    "llm": {"model": "claude-sonnet-5-5", "max_tokens": 4096},
+    "tracker": {"url": ""},    # empty = off
+    "llm": {"provider": "anthropic", "model": "claude-sonnet-5-5", "max_tokens": 4096,
+            "ollama_url": "http://localhost:11434", "num_ctx": 16384},
 }
 
 
